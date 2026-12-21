@@ -1,0 +1,190 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // This security rules file assumes the following data structures:
+    //
+    // Collection: users
+    // Document ID: {uid} (must match Firebase Auth UID)
+    // Fields:
+    //   - uid: string (required, immutable) - Must equal document ID and request.auth.uid
+    //   - full_name: string (required, mutable by owner, 1..120 chars) - User display name
+    //   - email: string (required, immutable, 3..254 chars, valid email format) - Must match request.auth.token.email when present
+    //   - role: string (required, immutable, 'user' | 'super_admin') - Account role
+    //   - created_at: timestamp (required, immutable) - Must equal request.time on create
+    //   - invite_code: string (required on create when role == 'super_admin', immutable, 1..128 chars) -
+    //       Verified against app_config/super_admin_invite on create.
+    //       NOTE (Production Recommendation): Migrate super_admin registration and custom
+    //       claim assignment to the Backend Golang API via Firebase Admin SDK so shared
+    //       invite secrets are never stored in user profile documents and attempts can be
+    //       rate-limited with single-use, hashed, expiring codes.
+    //
+    // Collection: app_config
+    // Document ID: {docId} (e.g., super_admin_invite)
+    // Fields (for super_admin_invite):
+    //   - code: string (required, non-empty) - Secret invite code for super_admin registration
+    //   - active: bool (required) - Must be true for invite code to be accepted
+    // Access: Locked down completely to clients (allow read, write: if false).
+    //         Managed exclusively via Firebase Console / Admin SDK, and read server-side
+    //         by these rules via get().
+    //
+    // Server-Managed Collections (Backend Golang API via Firebase Admin SDK):
+    //   - companies
+    //   - company_members
+    //   - code_rotation_logs
+    // These collections are intentionally NOT granted client access here and remain
+    // denied by the root default-deny rule below.
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request is from an authenticated Firebase user
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the document path UID
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Verify uid field matches the authenticated user on create
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    // Verify uid field is not modified on update
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    // Validate required fields exist in the resulting document
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate the resulting document contains only the allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate specified fields are unchanged on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate string length bounds (prevents resource exhaustion / DoS)
+    function isValidStringLength(value, minLen, maxLen) {
+      return value is string &&
+        value.size() >= minLen &&
+        value.size() <= maxLen;
+    }
+
+    // Validate optional string field (if present, must be string within length bounds)
+    function isValidOptionalString(field, minLen, maxLen) {
+      return !(field in request.resource.data) ||
+        isValidStringLength(request.resource.data[field], minLen, maxLen);
+    }
+
+    // Validate email format (RFC-style practical check; double-escaped dot in CEL regex)
+    function isValidEmail(email) {
+      return isValidStringLength(email, 3, 254) &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // Ensure profile email matches the Firebase Auth token email when the claim is present
+    function emailMatchesAuthToken(email) {
+      return !('email' in request.auth.token) ||
+        (request.auth.token.email is string &&
+          email == request.auth.token.email);
+    }
+
+    // Validate a super_admin invite code against app_config/super_admin_invite
+    function hasValidSuperAdminInvite(data) {
+      let configPath = /databases/$(database)/documents/app_config/super_admin_invite;
+      return 'invite_code' in data &&
+        isValidStringLength(data.invite_code, 1, 128) &&
+        exists(configPath) &&
+        get(configPath).data.active is bool &&
+        get(configPath).data.active == true &&
+        get(configPath).data.code is string &&
+        get(configPath).data.code.size() >= 1 &&
+        data.invite_code == get(configPath).data.code;
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidUser(data, uid) {
+      let baseFields = ['uid', 'full_name', 'email', 'role', 'created_at'];
+      let superAdminFields = ['uid', 'full_name', 'email', 'role', 'created_at', 'invite_code'];
+
+      return hasRequiredFields(baseFields) &&
+        data.uid is string &&
+        data.uid == uid &&
+        isValidStringLength(data.full_name, 1, 120) &&
+        isValidEmail(data.email) &&
+        data.role in ['user', 'super_admin'] &&
+        data.created_at is timestamp &&
+        (
+          (data.role == 'user' && hasOnlyAllowedFields(baseFields)) ||
+          (data.role == 'super_admin' &&
+            hasOnlyAllowedFields(superAdminFields) &&
+            isValidOptionalString('invite_code', 1, 128))
+        );
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // User profiles (contains PII such as email -> owner-only read)
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+
+      allow create: if isOwner(uid) &&
+        uidUnchanged() &&
+        isValidUser(request.resource.data, uid) &&
+        emailMatchesAuthToken(request.resource.data.email) &&
+        request.resource.data.created_at == request.time &&
+        (
+          (request.resource.data.role == 'user' &&
+            hasOnlyAllowedFields(['uid', 'full_name', 'email', 'role', 'created_at'])) ||
+          (request.resource.data.role == 'super_admin' &&
+            hasOnlyAllowedFields(['uid', 'full_name', 'email', 'role', 'created_at', 'invite_code']) &&
+            hasValidSuperAdminInvite(request.resource.data))
+        );
+
+      allow update: if isOwner(uid) &&
+        uidNotModified() &&
+        isValidUser(request.resource.data, uid) &&
+        areImmutableFieldsUnchanged(['uid', 'email', 'role', 'created_at', 'invite_code']) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['full_name']);
+
+      allow delete: if false;
+    }
+
+    // Server/console-only configuration (e.g., super_admin_invite)
+    // Readable only server-side via rules get(); never exposed to clients.
+    match /app_config/{docId} {
+      allow read, write: if false;
+    }
+
+    // Default deny for all other paths, including backend-managed collections:
+    // companies, company_members, and code_rotation_logs (Admin SDK only).
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
