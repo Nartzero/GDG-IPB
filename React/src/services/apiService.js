@@ -1,0 +1,547 @@
+const DEFAULT_API_BASE_URL = 'http://localhost:8080'
+
+export const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL
+).replace(/\/+$/, '')
+
+function buildQuery(params = {}) {
+  const search = new URLSearchParams()
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && String(value).trim() !== '') {
+      search.set(key, String(value).trim())
+    }
+  })
+  const qs = search.toString()
+  return qs ? `?${qs}` : ''
+}
+
+async function requestJson(path, { method = 'GET', idToken = '', body } = {}) {
+  const headers = {}
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json'
+  }
+  if (idToken) {
+    headers.Authorization = `Bearer ${idToken}`
+  }
+
+  let response
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    })
+  } catch {
+    return {
+      ok: false,
+      status: 0,
+      networkError: true,
+      data: null,
+      error: `Tidak dapat terhubung ke backend (${API_BASE_URL}). Pastikan server Golang berjalan.`,
+    }
+  }
+
+  let payload = null
+  try {
+    payload = await response.json()
+  } catch {
+    payload = null
+  }
+
+  if (!response.ok || payload?.success === false) {
+    return {
+      ok: false,
+      status: response.status,
+      networkError: false,
+      data: payload?.data ?? null,
+      error: payload?.error || `Permintaan gagal (HTTP ${response.status}).`,
+    }
+  }
+
+  return {
+    ok: true,
+    status: response.status,
+    networkError: false,
+    data: payload?.data ?? null,
+    error: '',
+  }
+}
+
+/* =========================
+ * Health & Status Publik
+ * ========================= */
+
+export function checkBackendHealth() {
+  return requestJson('/health')
+}
+
+export function checkDbHealth() {
+  return requestJson('/health/db')
+}
+
+export function getAIStatus() {
+  return requestJson('/api/v1/ai/status')
+}
+
+/* =========================
+ * Auth, Anggota & Rotasi Kode
+ * ========================= */
+
+export function checkAvailability({ email = '', companyName = '', fullName = '' }) {
+  const body = {}
+  if (email.trim()) body.email = email.trim()
+  if (companyName.trim()) body.company_name = companyName.trim()
+  if (fullName.trim()) body.full_name = fullName.trim()
+  return requestJson('/api/v1/auth/check-availability', { method: 'POST', body })
+}
+
+export function bootstrapCompany({
+  idToken,
+  companyName,
+  adminUserCode = '',
+  fullName = '',
+}) {
+  const body = { company_name: companyName.trim() }
+  if (adminUserCode.trim()) body.admin_user_code = adminUserCode.trim()
+  if (fullName.trim()) body.full_name = fullName.trim()
+  return requestJson('/api/v1/auth/bootstrap', { method: 'POST', idToken, body })
+}
+
+export function joinCompanyByCode({
+  idToken,
+  accessCode,
+  userCode = '',
+  fullName = '',
+}) {
+  const body = { access_code: accessCode.trim() }
+  if (userCode.trim()) body.user_code = userCode.trim()
+  if (fullName.trim()) body.full_name = fullName.trim()
+  return requestJson('/api/v1/members/join', { method: 'POST', idToken, body })
+}
+
+export function verifyOperatorAccess({ idToken, companyName, accessCode }) {
+  return requestJson('/api/v1/auth/operator/verify', {
+    method: 'POST',
+    idToken,
+    body: {
+      company_name: companyName.trim(),
+      access_code: accessCode.trim(),
+    },
+  })
+}
+
+export function verifyForgotPasswordCompany({ companyName, accessCode }) {
+  return requestJson('/api/v1/auth/forgot-password/verify', {
+    method: 'POST',
+    body: {
+      company_name: companyName.trim(),
+      access_code: accessCode.trim(),
+    },
+  })
+}
+
+export function resetForgotPassword({
+  resetToken,
+  companyName,
+  accessCode,
+  email,
+  newPassword,
+}) {
+  return requestJson('/api/v1/auth/forgot-password/reset', {
+    method: 'POST',
+    body: {
+      reset_token: resetToken.trim(),
+      company_name: companyName.trim(),
+      access_code: accessCode.trim(),
+      email: email.trim().toLowerCase(),
+      new_password: newPassword,
+    },
+  })
+}
+
+export function listMembers({ idToken, status = '' }) {
+  return requestJson(`/api/v1/members${buildQuery({ status })}`, { idToken })
+}
+
+export function approveMemberByEmail({
+  idToken,
+  email,
+  userCode = '',
+  role,
+  scopes,
+  broadcastOptedIn,
+}) {
+  return requestJson('/api/v1/members/approve-by-email', {
+    method: 'POST',
+    idToken,
+    body: {
+      email: email.trim().toLowerCase(),
+      ...(userCode.trim() ? { user_code: userCode.trim() } : {}),
+      role,
+      scopes,
+      broadcast_opted_in: Boolean(broadcastOptedIn),
+    },
+  })
+}
+
+export function revokeMemberByEmail({ idToken, email }) {
+  return requestJson(
+    `/api/v1/members/by-email${buildQuery({ email: email.trim().toLowerCase() })}`,
+    {
+      method: 'DELETE',
+      idToken,
+    },
+  )
+}
+
+export function updateMyProfile({ idToken, displayName, photoUrl }) {
+  const body = {}
+  if (displayName !== undefined) body.display_name = displayName
+  if (photoUrl !== undefined) body.photo_url = photoUrl || ''
+  return requestJson('/api/v1/profile', {
+    method: 'PATCH',
+    idToken,
+    body,
+  })
+}
+
+export function getAISettings(idToken) {
+  return requestJson('/api/v1/ai/settings', { idToken })
+}
+
+export function updateAISettings({
+  idToken,
+  geminiApiKey,
+  useCustomRules,
+  questionnaire,
+  customDescription,
+}) {
+  const body = {}
+  if (geminiApiKey !== undefined) body.gemini_api_key = geminiApiKey
+  if (useCustomRules !== undefined) body.use_custom_rules = Boolean(useCustomRules)
+  if (questionnaire !== undefined) body.questionnaire = questionnaire
+  if (customDescription !== undefined) body.custom_description = customDescription
+  return requestJson('/api/v1/ai/settings', {
+    method: 'PUT',
+    idToken,
+    body,
+  })
+}
+
+export function resetAICustomRules(idToken) {
+  return requestJson('/api/v1/ai/settings/rules', {
+    method: 'DELETE',
+    idToken,
+  })
+}
+
+export function getMyNameRequest(idToken) {
+  return requestJson('/api/v1/profile/name-request', { idToken })
+}
+
+export function requestNameChange({ idToken, requestedName }) {
+  return requestJson('/api/v1/profile/name-request', {
+    method: 'POST',
+    idToken,
+    body: { requested_name: requestedName },
+  })
+}
+
+export function listNameChangeRequests({ idToken, status = 'pending' }) {
+  return requestJson(`/api/v1/members/name-requests${buildQuery({ status })}`, { idToken })
+}
+
+export function reviewNameChangeRequest({ idToken, id, action, note = '' }) {
+  return requestJson(`/api/v1/members/name-requests/${encodeURIComponent(id)}/review`, {
+    method: 'POST',
+    idToken,
+    body: { action, note },
+  })
+}
+
+export function listTasks(idToken) {
+  return requestJson('/api/v1/tasks', { idToken })
+}
+
+export function createTask({ idToken, payload }) {
+  return requestJson('/api/v1/tasks', {
+    method: 'POST',
+    idToken,
+    body: payload,
+  })
+}
+
+export function warnTask({ idToken, id, message = '' }) {
+  return requestJson(`/api/v1/tasks/${encodeURIComponent(id)}/warn`, {
+    method: 'POST',
+    idToken,
+    body: { message },
+  })
+}
+
+export function submitTask({ idToken, id, note = '' }) {
+  return requestJson(`/api/v1/tasks/${encodeURIComponent(id)}/submit`, {
+    method: 'POST',
+    idToken,
+    body: { note },
+  })
+}
+
+export function reviewTask({ idToken, id, status, note = '' }) {
+  return requestJson(`/api/v1/tasks/${encodeURIComponent(id)}/review`, {
+    method: 'POST',
+    idToken,
+    body: { status, note },
+  })
+}
+
+export function listNotifications(idToken) {
+  return requestJson('/api/v1/notifications', { idToken })
+}
+
+export function markNotificationRead({ idToken, id }) {
+  return requestJson(`/api/v1/notifications/${encodeURIComponent(id)}/read`, {
+    method: 'PATCH',
+    idToken,
+  })
+}
+
+export function markAllNotificationsRead(idToken) {
+  return requestJson('/api/v1/notifications/read-all', {
+    method: 'POST',
+    idToken,
+  })
+}
+
+export function approveMember({
+  idToken,
+  uid,
+  email,
+  userCode,
+  role,
+  scopes,
+  broadcastOptedIn,
+}) {
+  return requestJson(`/api/v1/members/${encodeURIComponent(uid.trim())}/approve`, {
+    method: 'POST',
+    idToken,
+    body: {
+      email: email.trim(),
+      user_code: userCode.trim(),
+      role,
+      scopes,
+      broadcast_opted_in: Boolean(broadcastOptedIn),
+    },
+  })
+}
+
+export function revokeMember({ idToken, uid }) {
+  return requestJson(`/api/v1/members/${encodeURIComponent(uid.trim())}`, {
+    method: 'DELETE',
+    idToken,
+  })
+}
+
+export function rotateCodeManual({ idToken, companyName, recipients }) {
+  return requestJson('/api/v1/codes/rotate-manual', {
+    method: 'POST',
+    idToken,
+    body: {
+      company_name: companyName.trim(),
+      recipients,
+    },
+  })
+}
+
+/* =========================
+ * Jurnal & Dual-Approval
+ * ========================= */
+
+export function listJournals(idToken) {
+  return requestJson('/api/v1/journals', { idToken })
+}
+
+export function createJournalDraft({ idToken, payload }) {
+  return requestJson('/api/v1/journals', {
+    method: 'POST',
+    idToken,
+    body: payload,
+  })
+}
+
+export function submitJournal({ idToken, journalId }) {
+  return requestJson(`/api/v1/journals/${encodeURIComponent(journalId)}/submit`, {
+    method: 'POST',
+    idToken,
+  })
+}
+
+export function approveJournal({ idToken, journalId, decision, reason = '' }) {
+  return requestJson(`/api/v1/journals/${encodeURIComponent(journalId)}/approve`, {
+    method: 'POST',
+    idToken,
+    body: {
+      decision,
+      ...(reason.trim() ? { reason: reason.trim() } : {}),
+    },
+  })
+}
+
+export function reverseJournal({ idToken, journalId, reversalNumber }) {
+  return requestJson(`/api/v1/journals/${encodeURIComponent(journalId)}/reverse`, {
+    method: 'POST',
+    idToken,
+    body: { reversal_number: reversalNumber.trim() },
+  })
+}
+
+/* =========================
+ * Cashflow & Forecast 1Q
+ * ========================= */
+
+export function getQuarterlyCashflow({ idToken, periodId }) {
+  return requestJson(`/api/v1/cashflow/quarterly${buildQuery({ period_id: periodId })}`, {
+    idToken,
+  })
+}
+
+export function createForecast1Q({ idToken, payload }) {
+  return requestJson('/api/v1/forecasts/1q', {
+    method: 'POST',
+    idToken,
+    body: payload,
+  })
+}
+
+export function getForecastById({ idToken, forecastId }) {
+  return requestJson(`/api/v1/forecasts/${encodeURIComponent(forecastId.trim())}`, {
+    idToken,
+  })
+}
+
+/* =========================
+ * Audit AI & Chat Read-Only
+ * ========================= */
+
+export function runAudit({ idToken, periodId }) {
+  return requestJson('/api/v1/audits/run', {
+    method: 'POST',
+    idToken,
+    body: { period_id: periodId.trim() },
+  })
+}
+
+export function listAuditRuns({ idToken, periodId = '' }) {
+  return requestJson(`/api/v1/audits/runs${buildQuery({ period_id: periodId })}`, {
+    idToken,
+  })
+}
+
+export function getAuditRunDetail({ idToken, runId }) {
+  return requestJson(`/api/v1/audits/runs/${encodeURIComponent(runId)}`, {
+    idToken,
+  })
+}
+
+export function listAuditFindings({
+  idToken,
+  runId = '',
+  severity = '',
+  category = '',
+  status = '',
+}) {
+  return requestJson(
+    `/api/v1/audits/findings${buildQuery({
+      run_id: runId,
+      severity,
+      category,
+      status,
+    })}`,
+    { idToken },
+  )
+}
+
+export function updateAuditFinding({ idToken, findingId, status, reviewerNote = '' }) {
+  return requestJson(
+    `/api/v1/audits/findings/${encodeURIComponent(findingId)}`,
+    {
+      method: 'PATCH',
+      idToken,
+      body: {
+        status,
+        reviewer_note: reviewerNote.trim(),
+      },
+    },
+  )
+}
+
+export function askAIChat({ idToken, runId = '', periodId = '', question }) {
+  const body = { question: question.trim() }
+  if (runId.trim()) body.run_id = runId.trim()
+  if (periodId.trim()) body.period_id = periodId.trim()
+  return requestJson('/api/v1/ai/chat', { method: 'POST', idToken, body })
+}
+
+/* =========================
+ * Sub-Ledger (Master, AR/AP, Treasury, Aset)
+ * ========================= */
+
+export function listParties({ idToken, partyType = '' }) {
+  return requestJson(`/api/v1/parties${buildQuery({ party_type: partyType })}`, {
+    idToken,
+  })
+}
+
+export function createParty({ idToken, payload }) {
+  return requestJson('/api/v1/parties', { method: 'POST', idToken, body: payload })
+}
+
+export function listDocuments({ idToken, docType = '', status = '' }) {
+  return requestJson(
+    `/api/v1/documents${buildQuery({ doc_type: docType, status })}`,
+    { idToken },
+  )
+}
+
+export function createDocument({ idToken, payload }) {
+  return requestJson('/api/v1/documents', {
+    method: 'POST',
+    idToken,
+    body: payload,
+  })
+}
+
+export function updateDocumentStatus({ idToken, documentId, status }) {
+  return requestJson(
+    `/api/v1/documents/${encodeURIComponent(documentId)}/status`,
+    {
+      method: 'PATCH',
+      idToken,
+      body: { status },
+    },
+  )
+}
+
+export function listPayments(idToken) {
+  return requestJson('/api/v1/payments', { idToken })
+}
+
+export function createPayment({ idToken, payload }) {
+  return requestJson('/api/v1/payments', {
+    method: 'POST',
+    idToken,
+    body: payload,
+  })
+}
+
+export function listFixedAssets(idToken) {
+  return requestJson('/api/v1/fixed-assets', { idToken })
+}
+
+export function createFixedAsset({ idToken, payload }) {
+  return requestJson('/api/v1/fixed-assets', {
+    method: 'POST',
+    idToken,
+    body: payload,
+  })
+}
