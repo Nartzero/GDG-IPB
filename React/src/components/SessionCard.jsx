@@ -1,6 +1,7 @@
 import { displayLabel } from '../utils/displayLabel'
 import { useState } from 'react'
 import { API_BASE_URL } from '../services/apiService'
+import { copyText } from '../utils/clipboard'
 
 const ACCESS_LABELS = {
   operator: 'Operator',
@@ -39,12 +40,10 @@ export default function SessionCard({ session, isLoggingOut, onLogout }) {
 
   async function handleCopyToken() {
     if (!session.idToken) return
-    try {
-      await navigator.clipboard.writeText(session.idToken)
-      setCopiedToken(true)
+    const ok = await copyText(session.idToken)
+    setCopiedToken(ok)
+    if (ok) {
       window.setTimeout(() => setCopiedToken(false), 2000)
-    } catch {
-      setCopiedToken(false)
     }
   }
 

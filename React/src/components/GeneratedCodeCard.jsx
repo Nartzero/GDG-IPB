@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { copyText } from '../utils/clipboard'
 
 export default function GeneratedCodeCard({
   companyName,
@@ -12,12 +13,13 @@ export default function GeneratedCodeCard({
 
   async function handleCopy(field, value) {
     if (!value) return
-    try {
-      await navigator.clipboard.writeText(value)
+    const ok = await copyText(value)
+    if (ok) {
       setCopiedField(field)
       window.setTimeout(() => setCopiedField(''), 2000)
-    } catch {
-      setCopiedField('')
+    } else {
+      setCopiedField(`failed-${field}`)
+      window.setTimeout(() => setCopiedField(''), 2500)
     }
   }
 
@@ -68,7 +70,11 @@ export default function GeneratedCodeCard({
                 className="copy-mini-button"
                 onClick={() => handleCopy('companyId', companyId)}
               >
-                {copiedField === 'companyId' ? 'Disalin' : 'Salin'}
+                {copiedField === 'companyId'
+                  ? 'Disalin'
+                  : copiedField === 'failed-companyId'
+                    ? 'Gagal'
+                    : 'Salin'}
               </button>
             </span>
           </div>
@@ -81,7 +87,11 @@ export default function GeneratedCodeCard({
                 className="copy-mini-button copy-mini-primary"
                 onClick={() => handleCopy('initialCode', initialCode)}
               >
-                {copiedField === 'initialCode' ? 'Disalin' : 'Salin'}
+                {copiedField === 'initialCode'
+                  ? 'Disalin'
+                  : copiedField === 'failed-initialCode'
+                    ? 'Gagal'
+                    : 'Salin'}
               </button>
             </div>
           </div>

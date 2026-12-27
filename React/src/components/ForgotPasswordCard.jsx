@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import {
+  normalizeAccessCode,
+  normalizeCompanyName,
   resetForgotPassword,
   verifyForgotPasswordCompany,
 } from '../services/apiService'
@@ -81,7 +83,7 @@ export default function ForgotPasswordCard({
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
 
-  const [showCode, setShowCode] = useState(false)
+  const [showCode, setShowCode] = useState(true)
   const [showNewPassword, setShowNewPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
 
@@ -95,11 +97,11 @@ export default function ForgotPasswordCard({
     event.preventDefault()
     setError('')
 
-    if (companyName.trim().length < 2) {
+    if (normalizeCompanyName(companyName).length < 2) {
       setError('Nama perusahaan wajib diisi minimal 2 karakter.')
       return
     }
-    if (companyCode.trim().length < 4) {
+    if (normalizeAccessCode(companyCode).length < 4) {
       setError('Kode perusahaan wajib diisi.')
       return
     }
@@ -175,8 +177,8 @@ export default function ForgotPasswordCard({
 
     onResetSuccess?.({
       email: email.trim().toLowerCase(),
-      companyName: verifiedData?.companyName || companyName.trim(),
-      companyCode: companyCode.trim(),
+      companyName: normalizeCompanyName(verifiedData?.companyName || companyName),
+      companyCode: normalizeAccessCode(companyCode),
     })
   }
 
@@ -276,6 +278,8 @@ export default function ForgotPasswordCard({
                   className="field-input field-input-password field-mono"
                   placeholder="Contoh: ARUNA-1A2B3C4D"
                   autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
                   value={companyCode}
                   onChange={(e) => {
                     setCompanyCode(e.target.value)

@@ -4,6 +4,19 @@ export const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL
 ).replace(/\/+$/, '')
 
+export function normalizeAccessCode(value) {
+  return String(value ?? '')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/\s+/g, '')
+}
+
+export function normalizeCompanyName(value) {
+  return String(value ?? '')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 function buildQuery(params = {}) {
   const search = new URLSearchParams()
   Object.entries(params).forEach(([key, value]) => {
@@ -97,8 +110,9 @@ export function getAIStatus() {
 
 export function checkAvailability({ email = '', companyName = '', fullName = '' }) {
   const body = {}
+  const cleanCompanyName = normalizeCompanyName(companyName)
   if (email.trim()) body.email = email.trim()
-  if (companyName.trim()) body.company_name = companyName.trim()
+  if (cleanCompanyName) body.company_name = cleanCompanyName
   if (fullName.trim()) body.full_name = fullName.trim()
   return requestJson('/api/v1/auth/check-availability', { method: 'POST', body })
 }
@@ -109,8 +123,8 @@ export function bootstrapCompany({
   adminUserCode = '',
   fullName = '',
 }) {
-  const body = { company_name: companyName.trim() }
-  if (adminUserCode.trim()) body.admin_user_code = adminUserCode.trim()
+  const body = { company_name: normalizeCompanyName(companyName) }
+  if (adminUserCode.trim()) body.admin_user_code = normalizeAccessCode(adminUserCode)
   if (fullName.trim()) body.full_name = fullName.trim()
   return requestJson('/api/v1/auth/bootstrap', { method: 'POST', idToken, body })
 }
@@ -121,8 +135,8 @@ export function joinCompanyByCode({
   userCode = '',
   fullName = '',
 }) {
-  const body = { access_code: accessCode.trim() }
-  if (userCode.trim()) body.user_code = userCode.trim()
+  const body = { access_code: normalizeAccessCode(accessCode) }
+  if (userCode.trim()) body.user_code = normalizeAccessCode(userCode)
   if (fullName.trim()) body.full_name = fullName.trim()
   return requestJson('/api/v1/members/join', { method: 'POST', idToken, body })
 }
@@ -132,8 +146,8 @@ export function verifyOperatorAccess({ idToken, companyName, accessCode }) {
     method: 'POST',
     idToken,
     body: {
-      company_name: companyName.trim(),
-      access_code: accessCode.trim(),
+      company_name: normalizeCompanyName(companyName),
+      access_code: normalizeAccessCode(accessCode),
     },
   })
 }
@@ -142,8 +156,8 @@ export function verifyForgotPasswordCompany({ companyName, accessCode }) {
   return requestJson('/api/v1/auth/forgot-password/verify', {
     method: 'POST',
     body: {
-      company_name: companyName.trim(),
-      access_code: accessCode.trim(),
+      company_name: normalizeCompanyName(companyName),
+      access_code: normalizeAccessCode(accessCode),
     },
   })
 }
@@ -159,8 +173,8 @@ export function resetForgotPassword({
     method: 'POST',
     body: {
       reset_token: resetToken.trim(),
-      company_name: companyName.trim(),
-      access_code: accessCode.trim(),
+      company_name: normalizeCompanyName(companyName),
+      access_code: normalizeAccessCode(accessCode),
       email: email.trim().toLowerCase(),
       new_password: newPassword,
     },
@@ -355,7 +369,7 @@ export function rotateCodeManual({ idToken, companyName, recipients }) {
     method: 'POST',
     idToken,
     body: {
-      company_name: companyName.trim(),
+      company_name: normalizeCompanyName(companyName),
       recipients,
     },
   })

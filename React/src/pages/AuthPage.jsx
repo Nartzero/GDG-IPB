@@ -3,6 +3,8 @@ import {
   bootstrapCompany,
   checkAvailability,
   joinCompanyByCode,
+  normalizeAccessCode,
+  normalizeCompanyName,
   verifyOperatorAccess,
 } from '../services/apiService'
 import {
@@ -124,17 +126,20 @@ function GoogleIcon() {
 }
 
 function validateCompanyFields(accessType, mode, form) {
+  const cleanName = normalizeCompanyName(form.companyName)
+  const cleanCode = normalizeAccessCode(form.companyCode)
+
   if (accessType === 'operator') {
-    if (form.companyName.trim().length < 2) {
+    if (cleanName.length < 2) {
       return 'Nama perusahaan wajib diisi minimal 2 karakter.'
     }
-    if (mode === 'login' && form.companyCode.trim().length < 4) {
+    if (mode === 'login' && cleanCode.length < 4) {
       return 'Kode perusahaan yang dibuat oleh backend wajib diisi.'
     }
     return ''
   }
 
-  if (form.companyCode.trim().length < 4) {
+  if (cleanCode.length < 4) {
     return 'Kode perusahaan wajib diisi.'
   }
   return ''
@@ -186,7 +191,7 @@ export default function AuthPage({
   const [error, setError] = useState('')
   const [notice, setNotice] = useState(initialNotice)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [showCompanyCode, setShowCompanyCode] = useState(false)
+  const [showCompanyCode, setShowCompanyCode] = useState(true)
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [generatedCompany, setGeneratedCompany] = useState(null)
@@ -225,7 +230,7 @@ export default function AuthPage({
     setForm(INITIAL_FORM)
     setError('')
     setNotice('')
-    setShowCompanyCode(false)
+    setShowCompanyCode(true)
     setShowPassword(false)
     setShowConfirmPassword(false)
     setGeneratedCompany(null)
@@ -311,7 +316,12 @@ export default function AuthPage({
     }
   }
 
-  async function handleOperatorBootstrap(idToken, user, fullName = '') {
+  async function handleOperatorBootstrap(
+    idToken,
+    user,
+    fullName = '',
+    { isNewUser = true } = {},
+  ) {
     const res = await bootstrapCompany({
       idToken,
       companyName: form.companyName,
@@ -320,15 +330,25 @@ export default function AuthPage({
     })
 
     if (!res.ok) {
-      await cleanupFirebaseUser(user)
+      if (isNewUser) {
+        await cleanupFirebaseUser(user)
+      } else {
+        await logoutAccount().catch(() => {})
+      }
       throw new Error(res.error)
     }
 
     const company = res.data?.company ?? {}
-    const initialCode = res.data?.initial_code ?? ''
+    const initialCode = normalizeAccessCode(res.data?.initial_code)
+    if (!initialCode) {
+      await logoutAccount().catch(() => {})
+      throw new Error(
+        'Perusahaan berhasil diproses, tetapi kode perusahaan awal tidak diterima dari server. Silakan hubungi administrator atau coba masuk kembali.',
+      )
+    }
 
     setGeneratedCompany({
-      companyName: company.name || form.companyName.trim(),
+      companyName: company.name || normalizeCompanyName(form.companyName),
       companyId: company.id || '-',
       initialCode,
       codeExpiresAt: company.code_expires_at || '',
@@ -339,8 +359,8 @@ export default function AuthPage({
   }
 
   async function handleContinueAfterBootstrap(selectedMode = 'lean') {
-    const prefillName = generatedCompany?.companyName ?? ''
-    const prefillCode = generatedCompany?.initialCode ?? ''
+    const prefillName = normalizeCompanyName(generatedCompany?.companyName)
+    const prefillCode = normalizeAccessCode(generatedCompany?.initialCode)
     const prefillEmail = generatedCompany?.email ?? ''
     const modeLabelMap = {
       lean: 'UMKM (Lean)',
@@ -428,7 +448,7 @@ export default function AuthPage({
         setMode('login')
         setForm({
           ...INITIAL_FORM,
-          companyCode: form.companyCode.trim(),
+          companyCode: normalizeAccessCode(form.companyCode),
           email: form.email.trim().toLowerCase(),
         })
         setNotice(
@@ -468,8 +488,8 @@ export default function AuthPage({
         operatingMode: resolvedMode,
         companyName:
           backend.company?.name ||
-          (accessType === 'operator' ? form.companyName.trim() : ''),
-        companyCode: form.companyCode.trim(),
+          (accessType === 'operator' ? normalizeCompanyName(form.companyName) : ''),
+        companyCode: normalizeAccessCode(form.companyCode),
         backendStatus: backend.backendStatus,
         backendMessage: backend.backendMessage,
         member: backend.member,
@@ -499,6 +519,15 @@ export default function AuthPage({
     onAuthFlowChange?.(true)
 
     try {
+      if (mode === 'register' && accessType === 'operator') {
+        const avail = await checkAvailability({
+          companyName: form.companyName,
+        })
+        if (!avail.ok) {
+          throw new Error(avail.error)
+        }
+      }
+
       const result = await loginWithGoogle()
 
       if (mode === 'register' && accessType === 'operator') {
@@ -506,6 +535,7 @@ export default function AuthPage({
           result.idToken,
           result.user,
           result.user.displayName || '',
+          { isNewUser: false },
         )
         return
       }
@@ -538,8 +568,8 @@ export default function AuthPage({
         operatingMode: resolvedMode,
         companyName:
           backend.company?.name ||
-          (accessType === 'operator' ? form.companyName.trim() : ''),
-        companyCode: form.companyCode.trim(),
+          (accessType === 'operator' ? normalizeCompanyName(form.companyName) : ''),
+        companyCode: normalizeAccessCode(form.companyCode),
         backendStatus: backend.backendStatus,
         backendMessage: backend.backendMessage,
         member: backend.member,
@@ -739,6 +769,8 @@ export default function AuthPage({
                   className="field-input field-input-password field-mono"
                   placeholder="Contoh: ARUNA-1A2B3C4D"
                   autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
                   value={form.companyCode}
                   onChange={handleChange}
                   disabled={isSubmitting}
