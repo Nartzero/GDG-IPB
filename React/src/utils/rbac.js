@@ -60,15 +60,6 @@ export const OPERATIONAL_GROUPS = [
 export const NAV_ITEMS = [
   // Workspace umum
   {
-    id: 'overview',
-    group: 'workspace',
-    label: 'Ringkasan',
-    tab: 'overview',
-    title: 'Ringkasan Dashboard',
-    sub: 'Status sistem, mode operasi, dan akses cepat modul sesuai hak akses.',
-    modes: ['lean', 'growth', 'enterprise'],
-  },
-  {
     id: 'tasks',
     group: 'workspace',
     label: 'Tugas',
@@ -130,9 +121,9 @@ export const NAV_ITEMS = [
   {
     id: 'cashflow',
     group: 'period_audit',
-    label: 'Cashflow & Forecast 1Q',
+    label: 'Cashflow Kuartalan',
     tab: 'cashflow',
-    title: 'Cashflow & Forecast 1Q',
+    title: 'Cashflow Kuartalan',
     sub: 'Ringkasan kas kuartalan deterministik dan proyeksi 90 hari.',
     modes: ['lean', 'growth', 'enterprise'],
   },
@@ -471,7 +462,6 @@ export function canAccessNavItem(session, itemId, overrideMode = '') {
   if (Array.isArray(item.modes) && !item.modes.includes(mode)) return false
 
   switch (itemId) {
-    case 'overview':
     case 'profile':
       return role !== 'pending'
     case 'tasks':

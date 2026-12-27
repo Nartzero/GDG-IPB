@@ -197,16 +197,16 @@ export default function AuthPage({
     if (generatedCompany) {
       document.title =
         onboardingStep === 'mode'
-          ? 'Pilih Jenis Perusahaan — aruna.org'
-          : 'Kode Perusahaan Dibuat — aruna.org'
+          ? 'Pilih Jenis Perusahaan — aruna'
+          : 'Kode Perusahaan Dibuat — aruna'
       return
     }
     if (showForgotPassword) {
-      document.title = 'Lupa Kata Sandi — aruna.org'
+      document.title = 'Lupa Kata Sandi — aruna'
       return
     }
     if (!accessType) {
-      document.title = 'Pilih Akses Masuk — aruna.org'
+      document.title = 'Pilih Akses Masuk — aruna'
       return
     }
     const roleLabel = accessType === 'operator' ? 'Operator' : 'Pengguna'
@@ -216,7 +216,7 @@ export default function AuthPage({
         : accessType === 'operator'
           ? 'Daftar Perusahaan'
           : 'Daftar Akun'
-    document.title = `${actionLabel} (${roleLabel}) — aruna.org`
+    document.title = `${actionLabel} (${roleLabel}) — aruna`
   }, [accessType, mode, generatedCompany, onboardingStep, showForgotPassword])
 
   function handleSelectAccess(nextAccess) {
@@ -664,7 +664,7 @@ export default function AuthPage({
             {isOperator
               ? isLogin
                 ? 'Masukkan nama dan kode perusahaan Anda.'
-                : 'Daftarkan perusahaan baru untuk mulai menggunakan aruna.org.'
+                : 'Daftarkan perusahaan baru untuk mulai menggunakan aruna.'
               : 'Masukkan kode perusahaan aktif dari Operator/Admin.'}
           </p>
         </div>

@@ -1,7 +1,6 @@
 
 
 const paths = {
-  overview: <><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></>,
   insight: <><path d="M3 19h18M5 15l5-6 4 3 6-8"/><path d="M15 4h5v5"/></>,
   products: <><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></>,
   reports: <><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7"/></>,
@@ -27,10 +26,6 @@ export default function NavIcon({ name }) {
 }
 
 export function ArunaMark() {
-  return <svg viewBox="0 0 40 40" aria-hidden="true" className="aruna-mark">
-    <path d="M7 31 19 8h5L12 31z" fill="currentColor"/>
-    <path d="m22 13 15 18h-7L19 18z" fill="currentColor" opacity=".76"/>
-    <path d="M15 25h12l4 5H12z" fill="currentColor"/>
-  </svg>
+  return <img src="/aruna-logo.png" alt="" className="aruna-mark" aria-hidden="true" />
 }
 

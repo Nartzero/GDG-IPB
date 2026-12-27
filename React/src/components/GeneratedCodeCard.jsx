@@ -33,7 +33,7 @@ export default function GeneratedCodeCard({
       <section className="auth-card" aria-labelledby="generated-title">
         <div className="brand-header">
           <span className="brand-mark" aria-hidden="true">
-            aruna.org
+            aruna
           </span>
           <h1 id="generated-title" className="auth-title role-title">
             Perusahaan Berhasil Dibuat

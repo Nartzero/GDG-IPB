@@ -56,10 +56,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .dash-brand { padding:0 8px 22px; margin-bottom:16px; border-color:var(--line); }
 .dash-brand-left { gap:12px; min-width:0; }
 .dash-logo {
-  width:42px; height:42px; border-radius:13px; background:var(--navy); color:white;
-  box-shadow:0 4px 10px rgba(24,30,84,.16);
+  width:42px; height:42px; border-radius:13px; background:var(--surface); border:1px solid var(--line);
+  box-shadow:0 4px 10px rgba(24,30,84,.08);
 }
-.aruna-mark { width:33px; height:33px; }
+.aruna-mark { width:30px; height:30px; object-fit:contain; display:block; }
 .dash-brand-title { color:var(--navy); font-size:17px; font-weight:700; }
 .dash-brand-sub { color:var(--muted); font-size:12px; overflow-wrap:anywhere; }
 .dash-nav { gap:20px; overscroll-behavior:contain; padding:0 2px 12px; }
@@ -274,4 +274,55 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 @media (prefers-reduced-motion:reduce) {
   .dash-sidebar { transition:none; }
+}
+
+/* Shared control sizing and alignment */
+.dash-shell .btn,
+.dash-shell .btn-sm {
+  min-height:44px;
+  height:44px;
+  padding:0 16px;
+  border-radius:var(--radius-button);
+  font-size:14px;
+}
+.dash-shell .dash-input,
+.dash-shell .dash-select,
+.dash-shell .ss-trigger {
+  min-height:44px;
+}
+.dash-shell .ss-trigger-text { font-size:15px; }
+.dash-shell .dash-inline-form,
+.dash-shell .dash-card-head .dash-inline-form {
+  align-items:flex-end;
+  gap:12px;
+}
+.dash-shell .dash-inline-form > div { min-width:0 !important; }
+.dash-shell .dash-card-head .dash-inline-form {
+  flex:1 1 360px;
+  justify-content:flex-end;
+}
+.dash-shell .dash-inline-form > div:not(.table-actions) { flex:1 1 220px; }
+.dash-shell .dash-inline-form > .btn { flex:0 0 auto; }
+.dash-shell .action-field-row {
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:end;
+}
+.dash-shell .ai-q-item { gap:10px; }
+.dash-shell .ai-q-item .dash-select { max-width:440px; }
+.dash-shell .conn-pill,
+.dash-shell .mode-pill,
+.dash-shell .role-pill {
+  min-height:32px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+}
+.dash-shell .notif-btn,
+.dash-shell .dash-menu-btn { width:44px; height:44px; }
+@media (max-width:560px) {
+  .dash-shell .action-field-row { grid-template-columns:minmax(0,1fr); }
+  .dash-shell .dash-inline-form > .btn,
+  .dash-shell .action-field-row .btn { width:100%; }
+  .dash-shell .ai-q-item .dash-select { max-width:none; }
+  .dash-topbar-right { gap:6px; }
 }

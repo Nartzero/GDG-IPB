@@ -26,7 +26,7 @@ const SCALE_OPTIONS = [
   { value: 5, label: 'Sangat Penting' },
 ]
 
-export default function AISettingsPanel({ idToken, operatingMode = 'lean' }) {
+export default function AISettingsPanel({ idToken, operatingMode = 'lean', health, loadingStatus, onRefreshStatus }) {
   const isLeanMode = operatingMode === 'lean'
   const [loading, setLoading] = useState(false)
   const [settings, setSettings] = useState(null)
@@ -179,6 +179,24 @@ export default function AISettingsPanel({ idToken, operatingMode = 'lean' }) {
         </div>
       )}
 
+      <section className="dash-card" aria-labelledby="backend-status-title">
+        <div className="dash-card-head">
+          <div>
+            <h2 id="backend-status-title" className="dash-card-title">Kondisi Backend</h2>
+            <p className="dash-card-desc">Status koneksi layanan aplikasi.</p>
+          </div>
+          <span role="status" className={`conn-pill ${loadingStatus ? 'conn-warn' : health?.ok ? 'conn-ok' : 'conn-err'}`}>
+            <span className="conn-dot" aria-hidden="true" />
+            {loadingStatus ? 'Memeriksa' : health?.ok ? 'Terhubung' : 'Belum terhubung'}
+          </span>
+        </div>
+        <div className="table-actions">
+          <button type="button" className="btn btn-outline" onClick={onRefreshStatus} disabled={loadingStatus}>
+            {loadingStatus ? 'Memeriksa...' : 'Periksa koneksi'}
+          </button>
+        </div>
+      </section>
+
       <section className="dash-card">
         <div className="dash-card-head">
           <div>
@@ -252,32 +270,21 @@ export default function AISettingsPanel({ idToken, operatingMode = 'lean' }) {
           <div className="ai-q-list">
             {AI_QUESTIONS.map((q, idx) => (
               <div key={q.key} className="ai-q-item">
-                <div className="ai-q-title">
+                <label className="ai-q-title" htmlFor={`ai-score-${q.key}`}>
                   {idx + 1}. {q.label}
-                </div>
-                <div className="ai-q-scale" role="radiogroup" aria-label={q.label}>
-                  {SCALE_OPTIONS.map((opt) => {
-                    const checked = questionnaire[q.key] === opt.value
-                    return (
-                      <label
-                        key={opt.value}
-                        className={`ai-scale-chip ${checked ? 'active' : ''}`}
-                      >
-                        <input
-                          type="radio"
-                          name={`q-${q.key}`}
-                          value={opt.value}
-                          checked={checked}
-                          onChange={() => handleSelectScore(q.key, opt.value)}
-                          disabled={savingRules}
-                        />
-                        <span>
-                          {opt.value}. {opt.label}
-                        </span>
-                      </label>
-                    )
-                  })}
-                </div>
+                </label>
+                <select
+                  id={`ai-score-${q.key}`}
+                  className="dash-select"
+                  value={questionnaire[q.key] ?? ''}
+                  onChange={(event) => handleSelectScore(q.key, Number(event.target.value))}
+                  disabled={savingRules || isLeanMode}
+                >
+                  <option value="" disabled>Pilih tingkat prioritas</option>
+                  {SCALE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>{opt.value}. {opt.label}</option>
+                  ))}
+                </select>
               </div>
             ))}
           </div>
@@ -296,7 +303,7 @@ export default function AISettingsPanel({ idToken, operatingMode = 'lean' }) {
               disabled={savingRules}
             />
             <span className="field-hint">
-              Terisi {answeredCount}/10 kuisioner · Deskripsi minimal 20 karakter.
+              Terisi {answeredCount}/10 kuisioner Â· Deskripsi minimal 20 karakter.
             </span>
           </div>
 

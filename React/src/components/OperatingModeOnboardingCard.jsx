@@ -113,7 +113,7 @@ export default function OperatingModeOnboardingCard({
       >
         <div className="brand-header">
           <span className="brand-mark" aria-hidden="true">
-            aruna.org
+            aruna
           </span>
           <h1 id="onboarding-mode-title" className="auth-title role-title">
             Pilih Jenis Perusahaan

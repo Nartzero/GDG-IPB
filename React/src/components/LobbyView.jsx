@@ -105,7 +105,7 @@ export default function LobbyView({
       <section className="auth-card lobby-card" aria-labelledby="lobby-title">
         <div className="brand-header brand-header-compact">
           <span className="brand-mark" aria-hidden="true">
-            aruna.org · Menu Lobi
+            aruna · Menu Lobi
           </span>
           <h1 id="lobby-title" className="auth-title role-title">
             {isRevoked ? 'Akses Akun Dicabut' : 'Menunggu Konfirmasi Admin'}

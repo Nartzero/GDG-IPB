@@ -404,25 +404,11 @@ export function reverseJournal({ idToken, journalId, reversalNumber }) {
 }
 
 /* =========================
- * Cashflow & Forecast 1Q
+ * Cashflow Kuartalan
  * ========================= */
 
 export function getQuarterlyCashflow({ idToken, periodId }) {
   return requestJson(`/api/v1/cashflow/quarterly${buildQuery({ period_id: periodId })}`, {
-    idToken,
-  })
-}
-
-export function createForecast1Q({ idToken, payload }) {
-  return requestJson('/api/v1/forecasts/1q', {
-    method: 'POST',
-    idToken,
-    body: payload,
-  })
-}
-
-export function getForecastById({ idToken, forecastId }) {
-  return requestJson(`/api/v1/forecasts/${encodeURIComponent(forecastId.trim())}`, {
     idToken,
   })
 }

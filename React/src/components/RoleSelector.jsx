@@ -71,7 +71,7 @@ export default function RoleSelector({ onSelect, notice = '' }) {
       <section className="auth-card role-card" aria-labelledby="role-title">
         <div className="brand-header">
           <span className="brand-mark" aria-hidden="true">
-            aruna.org
+            aruna
           </span>
           <h1 id="role-title" className="auth-title role-title">
             Pilih Akses Masuk

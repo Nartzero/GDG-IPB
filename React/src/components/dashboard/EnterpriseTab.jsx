@@ -1239,7 +1239,7 @@ export default function EnterpriseTab({
 
           {isAdmin && (
             <div
-              className="dash-form-row"
+              className="dash-form-row action-field-row"
               style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid #f1f5f9' }}
             >
               <SearchableSelect

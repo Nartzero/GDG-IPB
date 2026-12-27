@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { onAuthStateChanged } from 'firebase/auth'
 import { auth, isFirebaseConfigured } from './lib/firebase'
 import { logoutAccount } from './services/authService'
 import { getMemberStatus } from './utils/rbac'
 import AuthPage from './pages/AuthPage'
 import LobbyView from './components/LobbyView'
-import DashboardLayout from './components/dashboard/DashboardLayout'
 import './App.css'
+
+const DashboardLayout = lazy(() => import('./components/dashboard/DashboardLayout'))
 
 export default function App() {
   const [session, setSession] = useState(null)
@@ -19,8 +20,8 @@ export default function App() {
     const status = getMemberStatus(session)
     document.title =
       status === 'active'
-        ? 'Dashboard — aruna.org'
-        : 'Menu Lobi — aruna.org'
+        ? 'Dashboard — aruna'
+        : 'Menu Lobi — aruna'
   }, [session])
 
   useEffect(() => {
@@ -60,12 +61,14 @@ export default function App() {
     }
 
     return (
-      <DashboardLayout
-        session={session}
-        isLoggingOut={isLoggingOut}
-        onLogout={handleLogout}
-        onSessionUpdate={(nextSession) => setSession(nextSession)}
-      />
+      <Suspense fallback={<div role="status">Memuat dashboard...</div>}>
+        <DashboardLayout
+          session={session}
+          isLoggingOut={isLoggingOut}
+          onLogout={handleLogout}
+          onSessionUpdate={(nextSession) => setSession(nextSession)}
+        />
+      </Suspense>
     )
   }
 
