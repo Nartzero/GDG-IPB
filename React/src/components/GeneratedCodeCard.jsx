@@ -95,7 +95,7 @@ export default function GeneratedCodeCard({
           className="submit-button"
           onClick={onContinueToLogin}
         >
-          Lanjut ke Halaman Masuk
+          Lanjut Pilih Jenis Perusahaan
         </button>
       </section>
     </main>

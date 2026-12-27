@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
+import { displayLabel } from '../../utils/displayLabel'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   approveJournal,
   createJournalDraft,
@@ -7,11 +8,19 @@ import {
   submitJournal,
 } from '../../services/apiService'
 import {
+  formatAccountOptions,
+  formatPeriodOptions,
+  useLookupOptions,
+} from '../../hooks/useLookupOptions'
+import {
   formatDateID,
   formatMinorUnit,
   parseDecimalToMinor,
 } from '../../utils/money'
 import { getJournalPermissions } from '../../utils/rbac'
+import { isValidUuid, pickMatchingOpenPeriod } from '../../utils/uuid'
+import QuickMasterModal from '../common/QuickMasterModal'
+import SearchableSelect from '../common/SearchableSelect'
 
 const STATUS_BADGE = {
   draft: 'badge-info',
@@ -24,6 +33,7 @@ const STATUS_BADGE = {
 const EMPTY_LINE = { account_id: '', description: '', debit: '', credit: '' }
 
 export default function JournalsTab({ idToken, session }) {
+  const isAdmin = session?.role === 'admin'
   const perms = getJournalPermissions(session)
   const [journals, setJournals] = useState([])
   const [loading, setLoading] = useState(false)
@@ -31,6 +41,22 @@ export default function JournalsTab({ idToken, session }) {
   const [notice, setNotice] = useState('')
   const [showCreate, setShowCreate] = useState(false)
   const [busyId, setBusyId] = useState('')
+  const [fieldErrors, setFieldErrors] = useState({})
+  const [quickModal, setQuickModal] = useState('')
+  const [periodManualOverride, setPeriodManualOverride] = useState(false)
+
+  const {
+    periods,
+    accounts,
+    loadingLookups,
+    reloadLookups,
+  } = useLookupOptions(idToken, {
+    needPeriods: true,
+    periodStatus: 'open',
+    needAccounts: true,
+  })
+  const periodOptions = useMemo(() => formatPeriodOptions(periods), [periods])
+  const accountOptions = useMemo(() => formatAccountOptions(accounts), [accounts])
 
   const [header, setHeader] = useState(() => ({
     period_id: '',
@@ -61,6 +87,14 @@ export default function JournalsTab({ idToken, session }) {
     }, 0)
     return () => window.clearTimeout(id)
   }, [loadJournals])
+
+  useEffect(() => {
+    if (periodManualOverride || periods.length === 0) return
+    const matchedId = pickMatchingOpenPeriod(periods, header.entry_date)
+    if (matchedId && matchedId !== header.period_id) {
+      setHeader((prev) => ({ ...prev, period_id: matchedId }))
+    }
+  }, [periods, header.entry_date, header.period_id, periodManualOverride])
 
   function updateLine(index, field, value) {
     setLines((prev) =>
@@ -94,8 +128,11 @@ export default function JournalsTab({ idToken, session }) {
     setError('')
     setNotice('')
 
-    if (!header.period_id.trim() || !header.journal_number.trim()) {
-      setError('Period ID dan Nomor Jurnal wajib diisi.')
+    if (!isValidUuid(header.period_id) || !header.journal_number.trim()) {
+      setFieldErrors(
+        !isValidUuid(header.period_id) ? { period_id: 'Pilih periode fiskal open yang valid.' } : {},
+      )
+      setError('Periode Fiskal dan Nomor Jurnal wajib diisi.')
       return
     }
     if (!isBalanced) {
@@ -109,10 +146,13 @@ export default function JournalsTab({ idToken, session }) {
       debit: parseDecimalToMinor(line.debit) ?? 0,
       credit: parseDecimalToMinor(line.credit) ?? 0,
     }))
-    if (mappedLines.some((l) => !l.account_id)) {
-      setError('Setiap baris jurnal wajib memiliki Account ID.')
+    const invalidLineIdx = mappedLines.findIndex((l) => !isValidUuid(l.account_id))
+    if (invalidLineIdx !== -1) {
+      setFieldErrors({ [`line_${invalidLineIdx}`]: 'Pilih akun COA yang valid.' })
+      setError(`Setiap baris jurnal wajib memiliki Akun COA yang valid (baris ${invalidLineIdx + 1}).`)
       return
     }
+    setFieldErrors({})
 
     setBusyId('create')
     const res = await createJournalDraft({
@@ -244,21 +284,25 @@ export default function JournalsTab({ idToken, session }) {
         {showCreate && perms.canCreate && (
           <form className="dash-form" onSubmit={handleCreateDraft}>
             <div className="dash-form-row-4">
-              <div className="field">
-                <label className="field-label" htmlFor="jv-period">
-                  Period ID
-                </label>
-                <input
-                  id="jv-period"
-                  className="dash-input field-mono"
-                  placeholder="UUID periode open"
-                  value={header.period_id}
-                  onChange={(e) =>
-                    setHeader((prev) => ({ ...prev, period_id: e.target.value }))
-                  }
-                  required
-                />
-              </div>
+              <SearchableSelect
+                id="jv-period"
+                label="Periode Fiskal"
+                value={header.period_id}
+                onChange={(val) => {
+                  setPeriodManualOverride(true)
+                  setHeader((prev) => ({ ...prev, period_id: val }))
+                  setFieldErrors((prev) => ({ ...prev, period_id: '' }))
+                }}
+                options={periodOptions}
+                loading={loadingLookups}
+                required
+                placeholder="Pilih Periode (Open)..."
+                error={fieldErrors.period_id}
+                emptyText="Belum ada periode fiskal open."
+                emptyActionLabel={isAdmin ? '+ Buat Periode' : ''}
+                onEmptyAction={isAdmin ? () => setQuickModal('period') : undefined}
+                showCopyUuid={isAdmin}
+              />
               <div className="field">
                 <label className="field-label" htmlFor="jv-num">
                   Nomor Jurnal
@@ -308,12 +352,23 @@ export default function JournalsTab({ idToken, session }) {
             <div className="journal-lines-box">
               {lines.map((line, idx) => (
                 <div key={idx} className="journal-line-row">
-                  <input
-                    className="dash-input field-mono"
-                    placeholder="Account ID (UUID)"
+                  <SearchableSelect
+                    id={`jv-line-acct-${idx}`}
                     value={line.account_id}
-                    onChange={(e) => updateLine(idx, 'account_id', e.target.value)}
-                    aria-label={`Account ID baris ${idx + 1}`}
+                    onChange={(val) => {
+                      updateLine(idx, 'account_id', val)
+                      setFieldErrors((prev) => ({ ...prev, [`line_${idx}`]: '' }))
+                    }}
+                    options={accountOptions}
+                    loading={loadingLookups}
+                    required
+                    placeholder="Pilih Akun COA..."
+                    error={fieldErrors[`line_${idx}`]}
+                    emptyText="Belum ada akun COA."
+                    emptyActionLabel={isAdmin ? '+ Buat Akun COA' : ''}
+                    onEmptyAction={isAdmin ? () => setQuickModal('account') : undefined}
+                    showCopyUuid={isAdmin}
+                    ariaLabel={`Akun COA baris ${idx + 1}`}
                   />
                   <input
                     className="dash-input"
@@ -432,7 +487,7 @@ export default function JournalsTab({ idToken, session }) {
                       </td>
                       <td>
                         <span className={`status-badge ${badge}`} style={{ marginTop: 0 }}>
-                          {j.status}
+                          {displayLabel(j.status)}
                         </span>
                       </td>
                       <td className="num">{formatMinorUnit(totalDebit)}</td>
@@ -488,6 +543,19 @@ export default function JournalsTab({ idToken, session }) {
           </div>
         )}
       </section>
+
+      <QuickMasterModal
+        mode={quickModal}
+        idToken={idToken}
+        onClose={() => setQuickModal('')}
+        onCreated={async (type, created) => {
+          await reloadLookups()
+          if (type === 'period' && created?.id) {
+            setPeriodManualOverride(true)
+            setHeader((prev) => ({ ...prev, period_id: created.id }))
+          }
+        }}
+      />
     </>
   )
 }

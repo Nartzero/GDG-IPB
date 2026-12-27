@@ -1,3 +1,4 @@
+import { displayLabel } from '../../utils/displayLabel'
 import { useCallback, useEffect, useState } from 'react'
 import {
   approveMemberByEmail,
@@ -334,13 +335,13 @@ export default function MembersCodesTab({ idToken, defaultCompanyName = '' }) {
                     <td>
                       <code className="mono-chip">{m.user_code || '-'}</code>
                     </td>
-                    <td>{m.role}</td>
+                    <td>{displayLabel(m.role)}</td>
                     <td>
                       <span
                         className={`status-badge ${STATUS_BADGE[m.status] ?? 'badge-info'}`}
                         style={{ marginTop: 0 }}
                       >
-                        {m.status}
+                        {displayLabel(m.status)}
                       </span>
                     </td>
                     <td>{formatDateID(m.joined_at)}</td>

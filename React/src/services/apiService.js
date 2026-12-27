@@ -15,13 +15,19 @@ function buildQuery(params = {}) {
   return qs ? `?${qs}` : ''
 }
 
-async function requestJson(path, { method = 'GET', idToken = '', body } = {}) {
+async function requestJson(
+  path,
+  { method = 'GET', idToken = '', memberVersion = null, body } = {},
+) {
   const headers = {}
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json'
   }
   if (idToken) {
     headers.Authorization = `Bearer ${idToken}`
+  }
+  if (memberVersion !== null && memberVersion !== undefined && Number(memberVersion) > 0) {
+    headers['X-Member-Version'] = String(memberVersion)
   }
 
   let response
@@ -52,6 +58,7 @@ async function requestJson(path, { method = 'GET', idToken = '', body } = {}) {
     return {
       ok: false,
       status: response.status,
+      code: payload?.code || '',
       networkError: false,
       data: payload?.data ?? null,
       error: payload?.error || `Permintaan gagal (HTTP ${response.status}).`,
@@ -61,6 +68,7 @@ async function requestJson(path, { method = 'GET', idToken = '', body } = {}) {
   return {
     ok: true,
     status: response.status,
+    code: payload?.code || '',
     networkError: false,
     data: payload?.data ?? null,
     error: '',
@@ -486,6 +494,38 @@ export function askAIChat({ idToken, runId = '', periodId = '', question }) {
  * Sub-Ledger (Master, AR/AP, Treasury, Aset)
  * ========================= */
 
+export function listPeriods({ idToken, status = '' }) {
+  return requestJson(`/api/v1/periods${buildQuery({ status })}`, {
+    idToken,
+  })
+}
+
+export function createPeriod({ idToken, payload }) {
+  return requestJson('/api/v1/periods', {
+    method: 'POST',
+    idToken,
+    body: payload,
+  })
+}
+
+export function listAccounts({ idToken, accountType = '', isActive = true }) {
+  return requestJson(
+    `/api/v1/accounts${buildQuery({
+      account_type: accountType,
+      is_active: isActive ? 'true' : '',
+    })}`,
+    { idToken },
+  )
+}
+
+export function createAccount({ idToken, payload }) {
+  return requestJson('/api/v1/accounts', {
+    method: 'POST',
+    idToken,
+    body: payload,
+  })
+}
+
 export function listParties({ idToken, partyType = '' }) {
   return requestJson(`/api/v1/parties${buildQuery({ party_type: partyType })}`, {
     idToken,
@@ -544,4 +584,122 @@ export function createFixedAsset({ idToken, payload }) {
     idToken,
     body: payload,
   })
+}
+
+/* =========================
+ * Enterprise Expansion v2.0
+ * ========================= */
+
+export function switchOperatingMode({ idToken, companyId, operatingMode, reason = '' }) {
+  return requestJson(`/api/v1/companies/${encodeURIComponent(companyId)}/mode`, {
+    method: 'PATCH',
+    idToken,
+    body: {
+      operating_mode: operatingMode,
+      reason: reason.trim(),
+    },
+  })
+}
+
+export function submitRBACRequest({ idToken, payload }) {
+  return requestJson('/api/v1/rbac/requests', {
+    method: 'POST',
+    idToken,
+    body: payload,
+  })
+}
+
+export function listRBACRequests({ idToken, division = '' }) {
+  return requestJson(`/api/v1/rbac/requests${buildQuery({ division })}`, {
+    idToken,
+  })
+}
+
+export function approveRBACRequest({ idToken, id, note = '' }) {
+  return requestJson(`/api/v1/rbac/requests/${encodeURIComponent(id)}/approve`, {
+    method: 'POST',
+    idToken,
+    body: { note: note.trim() },
+  })
+}
+
+export function rejectRBACRequest({ idToken, id, note = '' }) {
+  return requestJson(`/api/v1/rbac/requests/${encodeURIComponent(id)}/reject`, {
+    method: 'POST',
+    idToken,
+    body: { note: note.trim() },
+  })
+}
+
+export function listPeriodChecklists({ idToken, periodId }) {
+  return requestJson(`/api/v1/periods/${encodeURIComponent(periodId)}/checklists`, {
+    idToken,
+  })
+}
+
+export function updatePeriodChecklist({ idToken, periodId, payload }) {
+  return requestJson(`/api/v1/periods/${encodeURIComponent(periodId)}/checklists`, {
+    method: 'PATCH',
+    idToken,
+    body: payload,
+  })
+}
+
+export function rollForwardPeriod({ idToken, periodId, targetPeriodId }) {
+  return requestJson(`/api/v1/periods/${encodeURIComponent(periodId)}/roll-forward`, {
+    method: 'POST',
+    idToken,
+    body: { target_period_id: targetPeriodId },
+  })
+}
+
+export function runAITrace({ idToken, periodId, items = [], summary = '' }) {
+  return requestJson('/api/v1/ai-traces/run', {
+    method: 'POST',
+    idToken,
+    body: {
+      period_id: periodId.trim(),
+      items,
+      summary: summary.trim(),
+    },
+  })
+}
+
+export function getAITraceRules(idToken) {
+  return requestJson('/api/v1/ai-traces/rules', { idToken })
+}
+
+export function updateAITraceRules({ idToken, division, rulesJson }) {
+  return requestJson('/api/v1/ai-traces/rules', {
+    method: 'PUT',
+    idToken,
+    body: {
+      division,
+      rules_json: rulesJson,
+    },
+  })
+}
+
+export function listAIFindings({ idToken, traceId }) {
+  return requestJson(`/api/v1/ai-traces/${encodeURIComponent(traceId)}/findings`, {
+    idToken,
+  })
+}
+
+export function reviewAIFinding({ idToken, findingId, decision, note = '' }) {
+  return requestJson(
+    `/api/v1/ai-traces/findings/${encodeURIComponent(findingId)}/review`,
+    {
+      method: 'POST',
+      idToken,
+      body: { decision, note: note.trim() },
+    },
+  )
+}
+
+export function getExecutiveDashboard({ idToken, periodId }) {
+  return requestJson(
+    `/api/v1/executive/dashboard${buildQuery({ period_id: periodId })}`,
+    { idToken },
+  )
 }

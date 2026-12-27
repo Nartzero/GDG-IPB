@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   createForecast1Q,
   getQuarterlyCashflow,
 } from '../../services/apiService'
+import { formatPeriodOptions, useLookupOptions } from '../../hooks/useLookupOptions'
 import {
   formatDateID,
   formatDecimalString,
@@ -10,6 +11,8 @@ import {
   normalizeDecimalForApi,
   shortHash,
 } from '../../utils/money'
+import { isValidUuid } from '../../utils/uuid'
+import SearchableSelect from '../common/SearchableSelect'
 
 function safeParseJson(raw) {
   if (!raw) return null
@@ -22,6 +25,9 @@ function safeParseJson(raw) {
 }
 
 export default function CashflowForecastTab({ idToken }) {
+  const { periods, loadingLookups } = useLookupOptions(idToken, { needPeriods: true })
+  const periodOptions = useMemo(() => formatPeriodOptions(periods), [periods])
+
   const [periodId, setPeriodId] = useState('')
   const [cashflow, setCashflow] = useState(null)
   const [loadingCf, setLoadingCf] = useState(false)
@@ -41,8 +47,8 @@ export default function CashflowForecastTab({ idToken }) {
 
   async function handleFetchCashflow(event) {
     event.preventDefault()
-    if (!periodId.trim()) {
-      setCfError('Period ID wajib diisi.')
+    if (!isValidUuid(periodId)) {
+      setCfError('Pilih periode fiskal yang valid terlebih dahulu.')
       return
     }
     setCfError('')
@@ -113,16 +119,17 @@ export default function CashflowForecastTab({ idToken }) {
         </div>
 
         <form className="dash-inline-form" onSubmit={handleFetchCashflow}>
-          <div className="field">
-            <label className="field-label" htmlFor="cf-period">
-              Period ID
-            </label>
-            <input
+          <div className="field" style={{ minWidth: 260 }}>
+            <SearchableSelect
               id="cf-period"
-              className="dash-input field-mono"
-              placeholder="UUID periode fiskal"
+              label="Periode Fiskal"
               value={periodId}
-              onChange={(e) => setPeriodId(e.target.value)}
+              onChange={(val) => setPeriodId(val)}
+              options={periodOptions}
+              loading={loadingLookups}
+              required
+              placeholder="Pilih Periode Fiskal..."
+              emptyText="Belum ada periode fiskal."
             />
           </div>
           <button
@@ -208,20 +215,19 @@ export default function CashflowForecastTab({ idToken }) {
 
         <form className="dash-form" onSubmit={handleCreateForecast}>
           <div className="dash-form-row-3">
-            <div className="field">
-              <label className="field-label" htmlFor="fc-period">
-                Period ID
-              </label>
-              <input
-                id="fc-period"
-                className="dash-input field-mono"
-                placeholder="UUID periode fiskal"
-                value={forecastForm.period_id}
-                onChange={(e) =>
-                  setForecastForm((p) => ({ ...p, period_id: e.target.value }))
-                }
-              />
-            </div>
+            <SearchableSelect
+              id="fc-period"
+              label="Periode Fiskal"
+              value={forecastForm.period_id}
+              onChange={(val) =>
+                setForecastForm((p) => ({ ...p, period_id: val }))
+              }
+              options={periodOptions}
+              loading={loadingLookups}
+              required
+              placeholder="Pilih Periode Fiskal..."
+              emptyText="Belum ada periode fiskal."
+            />
             <div className="field">
               <label className="field-label" htmlFor="fc-horizon">
                 Horizon (Hari)

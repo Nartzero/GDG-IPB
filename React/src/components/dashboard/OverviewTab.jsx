@@ -2,46 +2,75 @@ import { useState } from 'react'
 import { API_BASE_URL } from '../../services/apiService'
 import { formatDateID, shortHash } from '../../utils/money'
 import {
-  canAccessTab,
+  canAccessNavItem,
   getEffectiveRole,
+  getOperatingMode,
   getRoleDisplayLabel,
 } from '../../utils/rbac'
 
 const QUICK_ACTIONS = [
   {
+    id: 'opening_balance',
+    title: 'Saldo Awal & Roll-Forward',
+    desc: () => 'Kelompok 1 · Roll-forward saldo terkunci & checklist divisi.',
+  },
+  {
     id: 'journals',
     title: 'Jurnal & Approval',
     desc: (role) =>
       role === 'supervisor'
-        ? 'Review & setujui/tolak jurnal pending_review.'
+        ? 'Kelompok 2 · Review & setujui/tolak jurnal pending_review.'
         : role === 'staff'
-          ? 'Buat draft double-entry & ajukan review.'
-          : 'Buat draft, ajukan, dual-approval, & reversal.',
-  },
-  {
-    id: 'cashflow',
-    title: 'Cashflow & Forecast 1Q',
-    desc: () => 'Cek cashflow kuartalan & simulasi 90 hari.',
-  },
-  {
-    id: 'audit',
-    title: 'Audit AI & Chat',
-    desc: () => 'Jalankan audit grounded, triage temuan, & tanya AI.',
+          ? 'Kelompok 2 · Buat draft double-entry & ajukan review.'
+          : 'Kelompok 2 · Buat draft, ajukan, dual-approval, & reversal.',
   },
   {
     id: 'subledger',
     title: 'Sub-Ledger AR/AP',
     desc: (role) =>
       role === 'supervisor'
-        ? 'Lihat dokumen tagihan, pembayaran, pihak, & aset (read-only).'
+        ? 'Kelompok 2 · Lihat tagihan, pembayaran, pihak, & aset (RO).'
         : role === 'staff'
-          ? 'Akses modul operasional sesuai scope yang ditetapkan.'
-          : 'Dokumen tagihan, pembayaran, pihak, & aset tetap.',
+          ? 'Kelompok 2 · Akses modul operasional sesuai scope.'
+          : 'Kelompok 2 · Tagihan, pembayaran, pihak, & aset tetap.',
+  },
+  {
+    id: 'cashflow',
+    title: 'Cashflow & Forecast 1Q',
+    desc: () => 'Kelompok 2 · Cashflow kuartalan & simulasi 90 hari.',
+  },
+  {
+    id: 'audit',
+    title: 'Audit AI & Chat',
+    desc: () => 'Kelompok 2 · Audit grounded, triage temuan, & tanya AI.',
+  },
+  {
+    id: 'ai_tracer',
+    title: 'AI Tracer & Temuan',
+    desc: () => 'Kelompok 3 · Trace state_hash, review temuan SoD & aturan.',
+  },
+  {
+    id: 'executive',
+    title: 'Executive Dashboard',
+    desc: (role) =>
+      role === 'executive'
+        ? 'Kelompok 3 · 6 chart snapshot finansial LOCKED (RO).'
+        : 'Kelompok 3 · Lihat 6 chart snapshot periode terkunci.',
+  },
+  {
+    id: 'rbac_requests',
+    title: 'Delegasi RBAC',
+    desc: () => 'Admin · Antrean perubahan role divisi (TTL 7 hari).',
   },
   {
     id: 'members',
     title: 'Anggota & Rotasi Kode',
-    desc: () => 'Setujui anggota baru, atur role/scope, & rotasi kode.',
+    desc: () => 'Admin · Setujui anggota, atur role/scope, & rotasi kode.',
+  },
+  {
+    id: 'operating_mode',
+    title: 'Mode Operasi',
+    desc: () => 'Admin · Soft-switch Lean, Growth, atau Enterprise.',
   },
 ]
 
@@ -56,6 +85,7 @@ const STATUS_LABELS = {
 
 export default function OverviewTab({
   session,
+  operatingMode = '',
   health,
   dbHealth,
   aiStatus,
@@ -68,8 +98,11 @@ export default function OverviewTab({
 
   const sessionMeta = STATUS_LABELS[session.backendStatus] ?? STATUS_LABELS.error
   const effectiveRole = getEffectiveRole(session)
+  const activeMode = getOperatingMode(session, operatingMode)
   const roleLabel = getRoleDisplayLabel(session)
-  const allowedActions = QUICK_ACTIONS.filter((item) => canAccessTab(session, item.id))
+  const allowedActions = QUICK_ACTIONS.filter((item) =>
+    canAccessNavItem(session, item.id, activeMode),
+  )
 
   async function handleCopyToken() {
     if (!session.idToken) return

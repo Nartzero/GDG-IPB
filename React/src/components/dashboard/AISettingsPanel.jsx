@@ -26,7 +26,8 @@ const SCALE_OPTIONS = [
   { value: 5, label: 'Sangat Penting' },
 ]
 
-export default function AISettingsPanel({ idToken }) {
+export default function AISettingsPanel({ idToken, operatingMode = 'lean' }) {
+  const isLeanMode = operatingMode === 'lean'
   const [loading, setLoading] = useState(false)
   const [settings, setSettings] = useState(null)
   const [error, setError] = useState('')
@@ -159,6 +160,14 @@ export default function AISettingsPanel({ idToken }) {
 
   return (
     <>
+      {isLeanMode && (
+        <div className="alert alert-warning" role="status" style={{ marginBottom: 0 }}>
+          <strong>Mode Lean (UMKM):</strong> Pada mode ini, API Key Gemini dikelola oleh platform
+          (cooldown 1 audit / 7 hari) dan aturan AI kustom dinonaktifkan. Ubah ke mode{' '}
+          <strong>Growth</strong> atau <strong>Enterprise</strong> di menu{' '}
+          <strong>Mode Operasi</strong> untuk menggunakan BYOK &amp; aturan AI kustom.
+        </div>
+      )}
       {error && (
         <div className="alert alert-error" role="alert" style={{ marginBottom: 0 }}>
           {error}

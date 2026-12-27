@@ -1,3 +1,4 @@
+import { displayLabel } from '../../utils/displayLabel'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   createDocument,
@@ -10,13 +11,23 @@ import {
   listPayments,
   updateDocumentStatus,
 } from '../../services/apiService'
+import {
+  formatAccountOptions,
+  formatPartyOptions,
+  formatPeriodOptions,
+  useLookupOptions,
+} from '../../hooks/useLookupOptions'
 import { formatDateID, formatMinorUnit, parseDecimalToMinor } from '../../utils/money'
 import {
   getAccessibleSubledgerTabs,
   getAllowedDocTypes,
 } from '../../utils/rbac'
+import { isValidUuid, pickMatchingOpenPeriod } from '../../utils/uuid'
+import QuickMasterModal from '../common/QuickMasterModal'
+import SearchableSelect from '../common/SearchableSelect'
 
 export default function SubledgerTab({ idToken, session }) {
+  const isAdmin = session?.role === 'admin'
   const allowedTabs = useMemo(() => getAccessibleSubledgerTabs(session), [session])
   const allowedDocTypes = useMemo(() => getAllowedDocTypes(session), [session])
   const defaultSubtab = allowedTabs[0]?.id || 'parties'
@@ -27,6 +38,22 @@ export default function SubledgerTab({ idToken, session }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [showForm, setShowForm] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState({})
+  const [quickModal, setQuickModal] = useState('')
+  const [periodManualOverride, setPeriodManualOverride] = useState(false)
+
+  const {
+    periods,
+    accounts,
+    parties,
+    loadingLookups,
+    reloadLookups,
+  } = useLookupOptions(idToken, {
+    needPeriods: true,
+    periodStatus: 'open',
+    needAccounts: true,
+    needParties: true,
+  })
 
   const activeTabMeta = allowedTabs.find((t) => t.id === subtab) ?? allowedTabs[0] ?? null
   const activeSubtab = activeTabMeta?.id ?? defaultSubtab
@@ -74,6 +101,51 @@ export default function SubledgerTab({ idToken, session }) {
     useful_life_months: '24',
   }))
 
+  const periodOptions = useMemo(() => formatPeriodOptions(periods), [periods])
+  const docAccountOptions = useMemo(
+    () =>
+      formatAccountOptions(
+        accounts,
+        docForm.doc_type === 'sales_invoice' || docForm.doc_type === 'credit_note'
+          ? ['revenue', 'asset']
+          : ['expense', 'asset'],
+      ),
+    [accounts, docForm.doc_type],
+  )
+  const assetAccountOptions = useMemo(
+    () => formatAccountOptions(accounts, ['asset']),
+    [accounts],
+  )
+  const expenseAccountOptions = useMemo(
+    () => formatAccountOptions(accounts, ['expense']),
+    [accounts],
+  )
+  const accumDeprAccountOptions = useMemo(
+    () => formatAccountOptions(accounts, ['asset', 'liability']),
+    [accounts],
+  )
+  const docPartyOptions = useMemo(() => {
+    const preferred =
+      docForm.doc_type === 'sales_invoice' || docForm.doc_type === 'credit_note'
+        ? ['customer', 'both']
+        : ['vendor', 'both']
+    return formatPartyOptions(parties, preferred)
+  }, [parties, docForm.doc_type])
+  const payPartyOptions = useMemo(() => {
+    const preferred =
+      payForm.direction === 'inbound' ? ['customer', 'both'] : ['vendor', 'both']
+    return formatPartyOptions(parties, preferred)
+  }, [parties, payForm.direction])
+
+  // Smart auto-select open fiscal period matching issue_date (never from Parties)
+  useEffect(() => {
+    if (periodManualOverride || periods.length === 0) return
+    const matchedId = pickMatchingOpenPeriod(periods, docForm.issue_date)
+    if (matchedId && matchedId !== docForm.period_id) {
+      setDocForm((prev) => ({ ...prev, period_id: matchedId }))
+    }
+  }, [periods, docForm.issue_date, docForm.period_id, periodManualOverride])
+
   const loadSubtab = useCallback(async () => {
     setLoading(true)
     setError('')
@@ -104,6 +176,7 @@ export default function SubledgerTab({ idToken, session }) {
     setShowForm(false)
     setError('')
     setNotice('')
+    setFieldErrors({})
   }
 
   async function handleCreateParty(e) {
@@ -115,13 +188,29 @@ export default function SubledgerTab({ idToken, session }) {
     setNotice(`Pihak ${partyForm.name} berhasil ditambahkan.`)
     setPartyForm({ party_type: 'customer', code: '', name: '', email: '', tax_id: '' })
     setShowForm(false)
-    await loadSubtab()
+    await Promise.all([loadSubtab(), reloadLookups()])
   }
 
   async function handleCreateDocument(e) {
     e.preventDefault()
     setError('')
     setNotice('')
+    const nextErrors = {}
+    if (!isValidUuid(docForm.period_id)) {
+      nextErrors.doc_period_id = 'Pilih periode fiskal yang valid.'
+    }
+    if (!isValidUuid(docForm.party_id)) {
+      nextErrors.doc_party_id = 'Pilih pihak (customer/vendor) yang valid.'
+    }
+    if (!isValidUuid(docForm.account_id)) {
+      nextErrors.doc_account_id = 'Pilih akun COA baris yang valid.'
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors)
+      return setError('Lengkapi pilihan referensi (Periode, Pihak, dan Akun) sebelum menyimpan dokumen.')
+    }
+    setFieldErrors({})
+
     const taxMinor = parseDecimalToMinor(docForm.tax_amount)
     const priceMinor = parseDecimalToMinor(docForm.unit_price)
     if (taxMinor === null || priceMinor === null || priceMinor <= 0) {
@@ -174,6 +263,11 @@ export default function SubledgerTab({ idToken, session }) {
     e.preventDefault()
     setError('')
     setNotice('')
+    if (!isValidUuid(payForm.party_id)) {
+      setFieldErrors({ pay_party_id: 'Pilih pihak (customer/vendor) yang valid.' })
+      return setError('Pilih pihak yang valid sebelum mencatat pembayaran.')
+    }
+    setFieldErrors({})
     const amountMinor = parseDecimalToMinor(payForm.amount)
     if (amountMinor === null || amountMinor <= 0) {
       return setError('Nominal pembayaran harus berupa angka desimal valid > 0.')
@@ -201,6 +295,21 @@ export default function SubledgerTab({ idToken, session }) {
     e.preventDefault()
     setError('')
     setNotice('')
+    const nextErrors = {}
+    if (!isValidUuid(assetForm.asset_account_id)) {
+      nextErrors.asset_account_id = 'Pilih Akun Aset yang valid.'
+    }
+    if (!isValidUuid(assetForm.expense_account_id)) {
+      nextErrors.expense_account_id = 'Pilih Akun Beban Penyusutan yang valid.'
+    }
+    if (!isValidUuid(assetForm.accum_depr_account_id)) {
+      nextErrors.accum_depr_account_id = 'Pilih Akun Akumulasi Penyusutan yang valid.'
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors)
+      return setError('Semua akun COA aset tetap wajib dipilih.')
+    }
+    setFieldErrors({})
     const costMinor = parseDecimalToMinor(assetForm.acquisition_cost)
     const salvageMinor = parseDecimalToMinor(assetForm.salvage_value)
     if (costMinor === null || salvageMinor === null || costMinor <= 0) {
@@ -357,28 +466,62 @@ export default function SubledgerTab({ idToken, session }) {
               onChange={(e) => setDocForm((p) => ({ ...p, doc_number: e.target.value }))}
               required
             />
-            <input
-              className="dash-input field-mono"
-              placeholder="Period ID"
+            <SearchableSelect
+              id="doc-period-id"
               value={docForm.period_id}
-              onChange={(e) => setDocForm((p) => ({ ...p, period_id: e.target.value }))}
+              onChange={(val) => {
+                setPeriodManualOverride(true)
+                setDocForm((p) => ({ ...p, period_id: val }))
+                setFieldErrors((prev) => ({ ...prev, doc_period_id: '' }))
+              }}
+              options={periodOptions}
+              loading={loadingLookups}
               required
+              placeholder="Pilih Periode Fiskal (Open)..."
+              error={fieldErrors.doc_period_id}
+              emptyText="Belum ada periode fiskal open."
+              emptyActionLabel={isAdmin ? '+ Buat Periode' : ''}
+              onEmptyAction={isAdmin ? () => setQuickModal('period') : undefined}
+              showCopyUuid={isAdmin}
+              ariaLabel="Periode Fiskal Dokumen"
             />
-            <input
-              className="dash-input field-mono"
-              placeholder="Party ID"
+            <SearchableSelect
+              id="doc-party-id"
               value={docForm.party_id}
-              onChange={(e) => setDocForm((p) => ({ ...p, party_id: e.target.value }))}
+              onChange={(val) => {
+                setDocForm((p) => ({ ...p, party_id: val }))
+                setFieldErrors((prev) => ({ ...prev, doc_party_id: '' }))
+              }}
+              options={docPartyOptions}
+              loading={loadingLookups}
               required
+              placeholder="Pilih Pihak (Customer/Vendor)..."
+              error={fieldErrors.doc_party_id}
+              emptyText="Belum ada data pihak."
+              emptyActionLabel="Buka Tab Parties"
+              onEmptyAction={() => switchSubtab('parties')}
+              showCopyUuid={isAdmin}
+              ariaLabel="Pihak Dokumen"
             />
           </div>
           <div className="dash-form-row-4">
-            <input
-              className="dash-input field-mono"
-              placeholder="Account ID (line)"
+            <SearchableSelect
+              id="doc-account-id"
               value={docForm.account_id}
-              onChange={(e) => setDocForm((p) => ({ ...p, account_id: e.target.value }))}
+              onChange={(val) => {
+                setDocForm((p) => ({ ...p, account_id: val }))
+                setFieldErrors((prev) => ({ ...prev, doc_account_id: '' }))
+              }}
+              options={docAccountOptions}
+              loading={loadingLookups}
               required
+              placeholder="Pilih Akun COA (Line)..."
+              error={fieldErrors.doc_account_id}
+              emptyText="Belum ada akun COA."
+              emptyActionLabel={isAdmin ? '+ Buat Akun COA' : ''}
+              onEmptyAction={isAdmin ? () => setQuickModal('account') : undefined}
+              showCopyUuid={isAdmin}
+              ariaLabel="Akun COA Dokumen"
             />
             <input
               className="dash-input"
@@ -399,6 +542,30 @@ export default function SubledgerTab({ idToken, session }) {
               value={docForm.tax_amount}
               onChange={(e) => setDocForm((p) => ({ ...p, tax_amount: e.target.value }))}
             />
+          </div>
+          <div className="dash-form-row">
+            <div className="field">
+              <label className="field-label" htmlFor="doc-issue-date">Tanggal Terbit</label>
+              <input
+                id="doc-issue-date"
+                type="date"
+                className="dash-input"
+                value={docForm.issue_date}
+                onChange={(e) => setDocForm((p) => ({ ...p, issue_date: e.target.value }))}
+                required
+              />
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="doc-due-date">Jatuh Tempo</label>
+              <input
+                id="doc-due-date"
+                type="date"
+                className="dash-input"
+                value={docForm.due_date}
+                onChange={(e) => setDocForm((p) => ({ ...p, due_date: e.target.value }))}
+                required
+              />
+            </div>
           </div>
           <div>
             <button type="submit" className="btn btn-primary">
@@ -426,12 +593,23 @@ export default function SubledgerTab({ idToken, session }) {
               onChange={(e) => setPayForm((p) => ({ ...p, payment_number: e.target.value }))}
               required
             />
-            <input
-              className="dash-input field-mono"
-              placeholder="Party ID"
+            <SearchableSelect
+              id="pay-party-id"
               value={payForm.party_id}
-              onChange={(e) => setPayForm((p) => ({ ...p, party_id: e.target.value }))}
+              onChange={(val) => {
+                setPayForm((p) => ({ ...p, party_id: val }))
+                setFieldErrors((prev) => ({ ...prev, pay_party_id: '' }))
+              }}
+              options={payPartyOptions}
+              loading={loadingLookups}
               required
+              placeholder="Pilih Pihak..."
+              error={fieldErrors.pay_party_id}
+              emptyText="Belum ada data pihak."
+              emptyActionLabel="Buka Tab Parties"
+              onEmptyAction={() => switchSubtab('parties')}
+              showCopyUuid={isAdmin}
+              ariaLabel="Pihak Pembayaran"
             />
             <input
               className="dash-input field-mono"
@@ -498,26 +676,59 @@ export default function SubledgerTab({ idToken, session }) {
             />
           </div>
           <div className="dash-form-row-3">
-            <input
-              className="dash-input field-mono"
-              placeholder="Asset Account ID"
+            <SearchableSelect
+              id="asset-acct-id"
+              label="Akun Aset Tetap"
               value={assetForm.asset_account_id}
-              onChange={(e) => setAssetForm((p) => ({ ...p, asset_account_id: e.target.value }))}
+              onChange={(val) => {
+                setAssetForm((p) => ({ ...p, asset_account_id: val }))
+                setFieldErrors((prev) => ({ ...prev, asset_account_id: '' }))
+              }}
+              options={assetAccountOptions}
+              loading={loadingLookups}
               required
+              placeholder="Pilih Akun Aset..."
+              error={fieldErrors.asset_account_id}
+              emptyText="Belum ada akun COA."
+              emptyActionLabel={isAdmin ? '+ Buat Akun COA' : ''}
+              onEmptyAction={isAdmin ? () => setQuickModal('account') : undefined}
+              showCopyUuid={isAdmin}
             />
-            <input
-              className="dash-input field-mono"
-              placeholder="Expense Account ID"
+            <SearchableSelect
+              id="asset-exp-id"
+              label="Akun Beban Penyusutan"
               value={assetForm.expense_account_id}
-              onChange={(e) => setAssetForm((p) => ({ ...p, expense_account_id: e.target.value }))}
+              onChange={(val) => {
+                setAssetForm((p) => ({ ...p, expense_account_id: val }))
+                setFieldErrors((prev) => ({ ...prev, expense_account_id: '' }))
+              }}
+              options={expenseAccountOptions}
+              loading={loadingLookups}
               required
+              placeholder="Pilih Akun Beban..."
+              error={fieldErrors.expense_account_id}
+              emptyText="Belum ada akun COA."
+              emptyActionLabel={isAdmin ? '+ Buat Akun COA' : ''}
+              onEmptyAction={isAdmin ? () => setQuickModal('account') : undefined}
+              showCopyUuid={isAdmin}
             />
-            <input
-              className="dash-input field-mono"
-              placeholder="Accum Depr Account ID"
+            <SearchableSelect
+              id="asset-accum-id"
+              label="Akun Akumulasi Penyusutan"
               value={assetForm.accum_depr_account_id}
-              onChange={(e) => setAssetForm((p) => ({ ...p, accum_depr_account_id: e.target.value }))}
+              onChange={(val) => {
+                setAssetForm((p) => ({ ...p, accum_depr_account_id: val }))
+                setFieldErrors((prev) => ({ ...prev, accum_depr_account_id: '' }))
+              }}
+              options={accumDeprAccountOptions}
+              loading={loadingLookups}
               required
+              placeholder="Pilih Akun Akumulasi..."
+              error={fieldErrors.accum_depr_account_id}
+              emptyText="Belum ada akun COA."
+              emptyActionLabel={isAdmin ? '+ Buat Akun COA' : ''}
+              onEmptyAction={isAdmin ? () => setQuickModal('account') : undefined}
+              showCopyUuid={isAdmin}
             />
           </div>
           <div className="dash-form-row-3">
@@ -579,7 +790,7 @@ export default function SubledgerTab({ idToken, session }) {
                     <td>{formatDateID(d.due_date)}</td>
                     <td>
                       <span className="status-badge badge-info" style={{ marginTop: 0 }}>
-                        {d.status}
+                        {displayLabel(d.status)}
                       </span>
                     </td>
                     <td className="num">{formatMinorUnit(d.total_amount, d.currency)}</td>
@@ -687,7 +898,7 @@ export default function SubledgerTab({ idToken, session }) {
                     <td className="num">{formatMinorUnit(a.acquisition_cost)}</td>
                     <td>
                       <span className="status-badge badge-success" style={{ marginTop: 0 }}>
-                        {a.status}
+                        {displayLabel(a.status)}
                       </span>
                     </td>
                   </tr>
@@ -697,6 +908,23 @@ export default function SubledgerTab({ idToken, session }) {
           )}
         </div>
       )}
+
+      <QuickMasterModal
+        mode={quickModal}
+        idToken={idToken}
+        onClose={() => setQuickModal('')}
+        onCreated={async (type, created) => {
+          await reloadLookups()
+          if (type === 'period' && created?.id) {
+            setPeriodManualOverride(true)
+            setDocForm((prev) => ({ ...prev, period_id: created.id }))
+          } else if (type === 'account' && created?.id) {
+            if (activeSubtab === 'documents') {
+              setDocForm((prev) => ({ ...prev, account_id: created.id }))
+            }
+          }
+        }}
+      />
     </section>
   )
 }

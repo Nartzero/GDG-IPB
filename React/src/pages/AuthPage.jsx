@@ -15,7 +15,9 @@ import {
 } from '../services/authService'
 import ForgotPasswordCard from '../components/ForgotPasswordCard'
 import GeneratedCodeCard from '../components/GeneratedCodeCard'
+import OperatingModeOnboardingCard from '../components/OperatingModeOnboardingCard'
 import RoleSelector from '../components/RoleSelector'
+import { getSavedCompanyMode, saveCompanyMode } from '../utils/rbac'
 import '../App.css'
 
 const PASSWORD_RULES = [
@@ -188,11 +190,15 @@ export default function AuthPage({
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [generatedCompany, setGeneratedCompany] = useState(null)
+  const [onboardingStep, setOnboardingStep] = useState('code') // 'code' | 'mode'
   const [showForgotPassword, setShowForgotPassword] = useState(false)
 
   useEffect(() => {
     if (generatedCompany) {
-      document.title = 'Kode Perusahaan Dibuat — aruna.org'
+      document.title =
+        onboardingStep === 'mode'
+          ? 'Pilih Jenis Perusahaan — aruna.org'
+          : 'Kode Perusahaan Dibuat — aruna.org'
       return
     }
     if (showForgotPassword) {
@@ -211,7 +217,7 @@ export default function AuthPage({
           ? 'Daftar Perusahaan'
           : 'Daftar Akun'
     document.title = `${actionLabel} (${roleLabel}) — aruna.org`
-  }, [accessType, mode, generatedCompany, showForgotPassword])
+  }, [accessType, mode, generatedCompany, onboardingStep, showForgotPassword])
 
   function handleSelectAccess(nextAccess) {
     setAccessType(nextAccess)
@@ -327,16 +333,25 @@ export default function AuthPage({
       initialCode,
       codeExpiresAt: company.code_expires_at || '',
       email: user?.email || form.email.trim(),
+      idToken,
     })
+    setOnboardingStep('code')
   }
 
-  async function handleContinueAfterBootstrap() {
+  async function handleContinueAfterBootstrap(selectedMode = 'lean') {
     const prefillName = generatedCompany?.companyName ?? ''
     const prefillCode = generatedCompany?.initialCode ?? ''
     const prefillEmail = generatedCompany?.email ?? ''
+    const modeLabelMap = {
+      lean: 'UMKM (Lean)',
+      growth: 'Growth (Menengah)',
+      enterprise: 'Enterprise (Besar)',
+    }
+    const modeLabel = modeLabelMap[selectedMode] || 'UMKM (Lean)'
 
     await logoutAccount().catch(() => {})
     setGeneratedCompany(null)
+    setOnboardingStep('code')
     setMode('login')
     setForm({
       ...INITIAL_FORM,
@@ -345,7 +360,7 @@ export default function AuthPage({
       email: prefillEmail,
     })
     setNotice(
-      'Perusahaan berhasil didaftarkan (role: admin). Silakan masuk kembali menggunakan kode perusahaan tersebut.',
+      `Perusahaan berhasil didaftarkan (role: admin, jenis: ${modeLabel}). Silakan masuk kembali menggunakan kode perusahaan tersebut.`,
     )
   }
 
@@ -433,11 +448,24 @@ export default function AuthPage({
         throw new Error(backend.error)
       }
 
+      const resolvedCompanyId =
+        backend.company?.id || backend.member?.company_id || ''
+      const resolvedMode =
+        backend.company?.operating_mode ||
+        backend.member?.operating_mode ||
+        getSavedCompanyMode(resolvedCompanyId) ||
+        'lean'
+      if (resolvedCompanyId && resolvedMode) {
+        saveCompanyMode(resolvedCompanyId, resolvedMode)
+      }
+
       onAuthenticated?.({
         user: result.user,
         profile: backend.userProfile || result.profile,
         idToken: result.idToken,
         accessType,
+        companyId: resolvedCompanyId,
+        operatingMode: resolvedMode,
         companyName:
           backend.company?.name ||
           (accessType === 'operator' ? form.companyName.trim() : ''),
@@ -490,11 +518,24 @@ export default function AuthPage({
         throw new Error(backend.error)
       }
 
+      const resolvedCompanyId =
+        backend.company?.id || backend.member?.company_id || ''
+      const resolvedMode =
+        backend.company?.operating_mode ||
+        backend.member?.operating_mode ||
+        getSavedCompanyMode(resolvedCompanyId) ||
+        'lean'
+      if (resolvedCompanyId && resolvedMode) {
+        saveCompanyMode(resolvedCompanyId, resolvedMode)
+      }
+
       onAuthenticated?.({
         user: result.user,
         profile: backend.userProfile || result.profile,
         idToken: result.idToken,
         accessType,
+        companyId: resolvedCompanyId,
+        operatingMode: resolvedMode,
         companyName:
           backend.company?.name ||
           (accessType === 'operator' ? form.companyName.trim() : ''),
@@ -513,6 +554,18 @@ export default function AuthPage({
   }
 
   if (generatedCompany) {
+    if (onboardingStep === 'mode') {
+      return (
+        <OperatingModeOnboardingCard
+          companyName={generatedCompany.companyName}
+          companyId={generatedCompany.companyId}
+          initialCode={generatedCompany.initialCode}
+          idToken={generatedCompany.idToken}
+          onComplete={handleContinueAfterBootstrap}
+        />
+      )
+    }
+
     return (
       <GeneratedCodeCard
         companyName={generatedCompany.companyName}
@@ -520,7 +573,7 @@ export default function AuthPage({
         initialCode={generatedCompany.initialCode}
         codeExpiresAt={generatedCompany.codeExpiresAt}
         email={generatedCompany.email}
-        onContinueToLogin={handleContinueAfterBootstrap}
+        onContinueToLogin={() => setOnboardingStep('mode')}
       />
     )
   }

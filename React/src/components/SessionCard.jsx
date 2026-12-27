@@ -1,3 +1,4 @@
+import { displayLabel } from '../utils/displayLabel'
 import { useState } from 'react'
 import { API_BASE_URL } from '../services/apiService'
 
@@ -106,7 +107,7 @@ export default function SessionCard({ session, isLoggingOut, onLogout }) {
           {session.member?.role && (
             <div className="session-row">
               <span className="session-label">Peran BE</span>
-              <span className="session-value">{session.member.role}</span>
+              <span className="session-value">{displayLabel(session.member.role)}</span>
             </div>
           )}
           {session.member?.status && (

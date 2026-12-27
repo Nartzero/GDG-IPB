@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   checkBackendHealth,
   checkDbHealth,
+  getAITraceRules,
   getAIStatus,
   listNotifications,
   markAllNotificationsRead,
@@ -10,72 +11,28 @@ import {
 import { getLocalProfilePhoto } from '../../services/authService'
 import { formatDateID } from '../../utils/money'
 import {
-  canAccessTab,
+  NAV_ITEMS,
+  canAccessNavItem,
   getEffectiveRole,
+  getOperatingMode,
   getRoleDisplayLabel,
   getRolePillClass,
+  getVisibleNavGroups,
+  saveCompanyMode,
 } from '../../utils/rbac'
 import AISettingsPanel from './AISettingsPanel'
 import AuditAITab from './AuditAITab'
 import CashflowForecastTab from './CashflowForecastTab'
+import EnterpriseTab from './EnterpriseTab'
 import JournalsTab from './JournalsTab'
+import MasterAccountsPeriodsTab from './MasterAccountsPeriodsTab'
 import MembersCodesTab from './MembersCodesTab'
-import OverviewTab from './OverviewTab'
+import FinanceOverview from './FinanceOverview'
+import NavIcon, { ArunaMark } from './NavIcon'
 import ProfileTab from './ProfileTab'
 import SubledgerTab from './SubledgerTab'
 import TasksTab from './TasksTab'
 import './dashboard.css'
-
-const NAV_ITEMS = [
-  { id: 'overview', label: 'Ringkasan' },
-  { id: 'journals', label: 'Jurnal & Approval' },
-  { id: 'cashflow', label: 'Cashflow & 1Q' },
-  { id: 'audit', label: 'Audit AI & Chat' },
-  { id: 'subledger', label: 'Sub-Ledger AR/AP' },
-  { id: 'tasks', label: 'Tugas' },
-  { id: 'members', label: 'Anggota & Kode' },
-  { id: 'settings', label: 'Pengaturan' },
-  { id: 'profile', label: 'Profil' },
-]
-
-const PAGE_TITLES = {
-  overview: {
-    title: 'Ringkasan Dashboard',
-    sub: 'Status sistem dan akses cepat modul.',
-  },
-  journals: {
-    title: 'Jurnal & Dual-Approval',
-    sub: 'Buku besar, pengajuan review, dan persetujuan jurnal.',
-  },
-  cashflow: {
-    title: 'Cashflow & Forecast 1Q',
-    sub: 'Ringkasan kas kuartalan dan proyeksi 90 hari.',
-  },
-  audit: {
-    title: 'Audit AI & Chat',
-    sub: 'Audit anomali transaksi dan asisten tanya-jawab.',
-  },
-  subledger: {
-    title: 'Sub-Ledger AR/AP & Aset',
-    sub: 'Dokumen tagihan, pembayaran, pihak, dan aset tetap.',
-  },
-  tasks: {
-    title: 'Manajemen & Daftar Tugas',
-    sub: 'Pembagian tugas, pemantauan progres, dan persetujuan hasil.',
-  },
-  members: {
-    title: 'Anggota & Rotasi Kode',
-    sub: 'Manajemen anggota, permintaan ubah nama, dan rotasi kode.',
-  },
-  settings: {
-    title: 'Pengaturan AI (Admin)',
-    sub: 'Konfigurasi API Key Gemini dan aturan AI kustom.',
-  },
-  profile: {
-    title: 'Profil Akun',
-    sub: 'Kelola nama, foto profil, dan kata sandi.',
-  },
-}
 
 export default function DashboardLayout({
   session,
@@ -83,16 +40,48 @@ export default function DashboardLayout({
   onLogout,
   onSessionUpdate,
 }) {
-  const [activeTab, setActiveTab] = useState('overview')
+  const [activeNavId, setActiveNavId] = useState('overview')
+  const [financeView, setFinanceView] = useState('overview')
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const menuButtonRef = useRef(null)
+  const closeButtonRef = useRef(null)
+
+  useEffect(() => {
+    if (!sidebarOpen) return undefined
+    const menuButton = menuButtonRef.current
+    closeButtonRef.current?.focus()
+    function handleMenuKey(event) {
+      if (event.key === 'Escape') setSidebarOpen(false)
+    }
+    window.addEventListener('keydown', handleMenuKey)
+    return () => {
+      window.removeEventListener('keydown', handleMenuKey)
+      menuButton?.focus()
+    }
+  }, [sidebarOpen])
   const [health, setHealth] = useState(null)
-  const [dbHealth, setDbHealth] = useState(null)
-  const [aiStatus, setAiStatus] = useState(null)
+  const [, setDbHealth] = useState(null)
+  const [, setAiStatus] = useState(null)
   const [loadingStatus, setLoadingStatus] = useState(false)
   const [copiedToken, setCopiedToken] = useState(false)
   const [notifications, setNotifications] = useState([])
   const [unreadCount, setUnreadCount] = useState(0)
   const [notifOpen, setNotifOpen] = useState(false)
+  const [operatingMode, setOperatingMode] = useState(() =>
+    getOperatingMode(session),
+  )
+
+  const loadOperatingMode = useCallback(async () => {
+    const role = getEffectiveRole(session)
+    if (!session.idToken || role === 'executive' || role === 'pending') return
+    const res = await getAITraceRules(session.idToken)
+    if (res.ok && res.data?.operating_mode) {
+      const nextMode = getOperatingMode(session, res.data.operating_mode)
+      const companyId = session?.companyId || session?.member?.company_id || ''
+      saveCompanyMode(companyId, nextMode)
+      setOperatingMode(nextMode)
+    }
+  }, [session])
 
   const loadNotifications = useCallback(async () => {
     if (!session.idToken) return
@@ -120,6 +109,7 @@ export default function DashboardLayout({
     const id = window.setTimeout(() => {
       void refreshStatus()
       void loadNotifications()
+      void loadOperatingMode()
     }, 0)
     const timer = window.setInterval(() => {
       void loadNotifications()
@@ -128,23 +118,47 @@ export default function DashboardLayout({
       window.clearTimeout(id)
       window.clearInterval(timer)
     }
-  }, [refreshStatus, loadNotifications])
+  }, [refreshStatus, loadNotifications, loadOperatingMode])
 
   const effectiveRole = getEffectiveRole(session)
   const isAdmin = effectiveRole === 'admin'
   const isSupervisor = effectiveRole === 'supervisor'
+  const isExecutive = effectiveRole === 'executive'
   const roleLabel = getRoleDisplayLabel(session)
   const rolePillClass = getRolePillClass(session)
 
-  const visibleNav = NAV_ITEMS.filter((item) => canAccessTab(session, item.id))
-  const safeActiveTab = canAccessTab(session, activeTab) ? activeTab : 'overview'
-  const pageMeta = PAGE_TITLES[safeActiveTab] ?? PAGE_TITLES.overview
+  const navGroups = getVisibleNavGroups(session, operatingMode)
+  const safeActiveNavId = canAccessNavItem(session, activeNavId, operatingMode)
+    ? activeNavId
+    : 'overview'
+  const activeNavItem =
+    NAV_ITEMS.find((item) => item.id === safeActiveNavId) ?? NAV_ITEMS[0]
+  const activeTab = activeNavItem.tab
 
-  function getNavBadge(tabId) {
-    if (tabId === 'members' || tabId === 'settings') return 'Admin'
-    if (isSupervisor && tabId === 'subledger') return 'RO'
-    if (isSupervisor && (tabId === 'cashflow' || tabId === 'audit')) return 'Review'
+  function getNavBadge(itemId) {
+    if (itemId === 'members' || itemId === 'operating_mode') return 'Admin'
+    if (itemId === 'settings') {
+      return operatingMode === 'lean' ? 'Platform' : 'BYOK'
+    }
+    if (itemId === 'executive') return 'LOCKED'
+    if (itemId === 'rbac_requests' && !isAdmin) return 'Ajukan'
+    if (isSupervisor && itemId === 'subledger') return 'RO'
+    if (isSupervisor && (itemId === 'cashflow' || itemId === 'audit')) return 'Review'
     return ''
+  }
+
+  function handleNavigate(targetId) {
+    // Support navigating by either nav item id or legacy tab id
+    const resolvedId =
+      targetId === 'enterprise'
+        ? isExecutive
+          ? 'executive'
+          : 'ai_tracer'
+        : targetId
+    if (!canAccessNavItem(session, resolvedId, operatingMode)) return
+    setActiveNavId(resolvedId)
+    if (resolvedId === 'overview') setFinanceView('overview')
+    setSidebarOpen(false)
   }
 
   async function handleOpenNotification(item) {
@@ -152,7 +166,7 @@ export default function DashboardLayout({
       await markNotificationRead({ idToken: session.idToken, id: item.id })
       void loadNotifications()
     }
-    if (item.target_tab && canAccessTab(session, item.target_tab)) {
+    if (item.target_tab) {
       handleNavigate(item.target_tab)
     }
     setNotifOpen(false)
@@ -181,12 +195,6 @@ export default function DashboardLayout({
       ? 'Mengecek BE...'
       : 'BE Offline'
 
-  function handleNavigate(tabId) {
-    if (!canAccessTab(session, tabId)) return
-    setActiveTab(tabId)
-    setSidebarOpen(false)
-  }
-
   async function handleCopyToken() {
     if (!session.idToken) return
     try {
@@ -206,22 +214,28 @@ export default function DashboardLayout({
         aria-hidden="true"
       />
 
-      <aside className={`dash-sidebar ${sidebarOpen ? 'open' : ''}`}>
+      <aside id="dashboard-navigation" inert={!sidebarOpen} aria-label="Navigasi dashboard" className={`dash-sidebar ${sidebarOpen ? 'open' : ''}`}>
         <div className="dash-brand">
           <div className="dash-brand-left">
-            <span className="dash-logo" aria-hidden="true">
-              A
-            </span>
+            <span className="dash-logo" aria-hidden="true"><ArunaMark /></span>
             <div>
               <div className="dash-brand-title">aruna.org</div>
               <div className="dash-brand-sub">
-                {session.companyName || (isAdmin ? 'Admin Workspace' : isSupervisor ? 'Supervisor Workspace' : 'Staff Workspace')}
+                {session.companyName ||
+                  (isAdmin
+                    ? 'Admin Workspace'
+                    : isExecutive
+                      ? 'Executive Workspace'
+                      : isSupervisor
+                        ? 'Division Admin'
+                        : 'Staff Workspace')}
               </div>
             </div>
           </div>
           <button
             type="button"
             className="dash-close-nav"
+            ref={closeButtonRef}
             onClick={() => setSidebarOpen(false)}
             aria-label="Tutup menu"
           >
@@ -230,22 +244,37 @@ export default function DashboardLayout({
         </div>
 
         <nav className="dash-nav" aria-label="Menu utama dashboard">
-          {visibleNav.map((item) => {
-            const badge = getNavBadge(item.id)
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className={`dash-nav-item ${safeActiveTab === item.id ? 'active' : ''}`}
-                onClick={() => handleNavigate(item.id)}
-              >
-                <span>{item.label}</span>
-                {badge && (
-                  <span className="dash-nav-badge">{badge}</span>
-                )}
-              </button>
-            )
-          })}
+          <div className="dash-nav-group">
+            <div className="dash-nav-group-label">Dashboard</div>
+            {[['insight', 'Business Insight'], ['products', 'Produk Keuangan'], ['reports', 'Laporan']].map(([id, label]) => (
+              <button key={id} type="button"
+                className={`dash-nav-item ${safeActiveNavId === 'overview' && financeView === id ? 'active' : ''}`}
+                onClick={() => {
+                  handleNavigate('overview')
+                  setFinanceView(id)
+                }}
+              ><NavIcon name={id} />{label}</button>
+            ))}
+          </div>
+          {navGroups.map((group) => (
+            <div key={group.id} className="dash-nav-group">
+              <div className="dash-nav-group-label">{group.id === 'period_audit' ? 'Produk Keuangan' : group.label}</div>
+              {group.items.map((item) => {
+                const badge = getNavBadge(item.id)
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`dash-nav-item ${safeActiveNavId === item.id ? 'active' : ''}`}
+                    onClick={() => handleNavigate(item.id)}
+                  >
+                    <NavIcon name={item.id} /><span>{item.label}</span>
+                    {badge && <span className="dash-nav-badge">{badge}</span>}
+                  </button>
+                )
+              })}
+            </div>
+          ))}
         </nav>
 
         <div className="dash-user-card">
@@ -293,14 +322,15 @@ export default function DashboardLayout({
             <button
               type="button"
               className="dash-menu-btn"
+              ref={menuButtonRef}
+              aria-expanded={sidebarOpen}
+              aria-controls="dashboard-navigation"
               onClick={() => setSidebarOpen(true)}
               aria-label="Buka menu navigasi"
-            >
-              ☰
-            </button>
+            ><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
             <div>
-              <h1 className="dash-page-title">{pageMeta.title}</h1>
-              <p className="dash-page-sub">{pageMeta.sub}</p>
+              <h1 className="dash-page-title">{activeNavItem.title}</h1>
+              <p className="dash-page-sub">{activeNavItem.sub}</p>
             </div>
           </div>
           <div className="dash-topbar-right">
@@ -311,7 +341,7 @@ export default function DashboardLayout({
                 onClick={() => setNotifOpen((p) => !p)}
                 aria-label="Notifikasi"
               >
-                <span aria-hidden="true">🔔</span>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 20a2 2 0 0 0 4 0"/></svg>
                 {unreadCount > 0 && (
                   <span className="notif-count">{unreadCount}</span>
                 )}
@@ -353,9 +383,10 @@ export default function DashboardLayout({
                 </div>
               )}
             </div>
-            <span className={`role-pill ${rolePillClass}`}>
-              {roleLabel}
+            <span className={`mode-pill mode-pill-${operatingMode}`}>
+              {operatingMode.toUpperCase()}
             </span>
+            <span className={`role-pill ${rolePillClass}`}>{roleLabel}</span>
             <span className={`conn-pill ${connClass}`}>
               <span className="conn-dot" aria-hidden="true" />
               {connLabel}
@@ -364,46 +395,57 @@ export default function DashboardLayout({
         </header>
 
         <main className="dash-content">
-          {safeActiveTab === 'overview' && (
-            <OverviewTab
-              session={session}
-              health={health}
-              dbHealth={dbHealth}
-              aiStatus={aiStatus}
-              loadingStatus={loadingStatus}
-              onRefreshStatus={refreshStatus}
-              onNavigate={handleNavigate}
-            />
+          {activeTab === 'overview' && (
+            <FinanceOverview session={session} operatingMode={operatingMode} onNavigate={handleNavigate} initialView={financeView} key={financeView} />
           )}
-          {safeActiveTab === 'journals' && canAccessTab(session, 'journals') && (
+          {activeTab === 'journals' && (
             <JournalsTab idToken={session.idToken} session={session} />
           )}
-          {safeActiveTab === 'cashflow' && canAccessTab(session, 'cashflow') && (
+          {activeTab === 'cashflow' && (
             <CashflowForecastTab idToken={session.idToken} />
           )}
-          {safeActiveTab === 'audit' && canAccessTab(session, 'audit') && (
+          {activeTab === 'audit' && (
             <AuditAITab idToken={session.idToken} session={session} />
           )}
-          {safeActiveTab === 'subledger' && canAccessTab(session, 'subledger') && (
+          {activeTab === 'subledger' && (
             <SubledgerTab idToken={session.idToken} session={session} />
           )}
-          {safeActiveTab === 'tasks' && canAccessTab(session, 'tasks') && (
+          {activeTab === 'coa_periods' && (
+            <MasterAccountsPeriodsTab idToken={session.idToken} session={session} />
+          )}
+          {activeTab === 'enterprise' && (
+            <EnterpriseTab
+              idToken={session.idToken}
+              session={session}
+              initialSubTab={activeNavItem.enterpriseSubTab || 'mode'}
+              operatingMode={operatingMode}
+              onModeChanged={(nextMode) => {
+                const companyId = session?.companyId || session?.member?.company_id || ''
+                saveCompanyMode(companyId, nextMode)
+                setOperatingMode(nextMode)
+              }}
+            />
+          )}
+          {activeTab === 'tasks' && (
             <TasksTab
               idToken={session.idToken}
               session={session}
               onTaskChanged={loadNotifications}
             />
           )}
-          {safeActiveTab === 'members' && canAccessTab(session, 'members') && (
+          {activeTab === 'members' && (
             <MembersCodesTab
               idToken={session.idToken}
               defaultCompanyName={session.companyName || ''}
             />
           )}
-          {safeActiveTab === 'settings' && canAccessTab(session, 'settings') && (
-            <AISettingsPanel idToken={session.idToken} />
+          {activeTab === 'settings' && (
+            <AISettingsPanel
+              idToken={session.idToken}
+              operatingMode={operatingMode}
+            />
           )}
-          {safeActiveTab === 'profile' && (
+          {activeTab === 'profile' && (
             <ProfileTab session={session} onSessionUpdate={onSessionUpdate} />
           )}
         </main>
@@ -411,3 +453,7 @@ export default function DashboardLayout({
     </div>
   )
 }
+
+
+
+

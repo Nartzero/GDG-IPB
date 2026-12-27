@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
+import { displayLabel } from '../../utils/displayLabel'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   askAIChat,
   listAuditFindings,
@@ -6,7 +7,9 @@ import {
   runAudit,
   updateAuditFinding,
 } from '../../services/apiService'
+import { formatPeriodOptions, useLookupOptions } from '../../hooks/useLookupOptions'
 import { formatDateID, shortHash } from '../../utils/money'
+import SearchableSelect from '../common/SearchableSelect'
 
 const FINDING_BADGE = {
   open: 'badge-error',
@@ -16,6 +19,9 @@ const FINDING_BADGE = {
 }
 
 export default function AuditAITab({ idToken }) {
+  const { periods, loadingLookups } = useLookupOptions(idToken, { needPeriods: true })
+  const periodOptions = useMemo(() => formatPeriodOptions(periods), [periods])
+
   const [periodId, setPeriodId] = useState('')
   const [runs, setRuns] = useState([])
   const [findings, setFindings] = useState([])
@@ -156,16 +162,17 @@ export default function AuditAITab({ idToken }) {
         </div>
 
         <form className="dash-inline-form" onSubmit={handleRunAudit}>
-          <div className="field">
-            <label className="field-label" htmlFor="audit-period">
-              Period ID
-            </label>
-            <input
+          <div className="field" style={{ minWidth: 260 }}>
+            <SearchableSelect
               id="audit-period"
-              className="dash-input field-mono"
-              placeholder="UUID periode fiskal"
+              label="Periode Fiskal"
               value={periodId}
-              onChange={(e) => setPeriodId(e.target.value)}
+              onChange={(val) => setPeriodId(val)}
+              options={periodOptions}
+              loading={loadingLookups}
+              required
+              placeholder="Pilih Periode Fiskal..."
+              emptyText="Belum ada periode fiskal."
             />
           </div>
           <button
@@ -307,13 +314,13 @@ export default function AuditAITab({ idToken }) {
                       )}
                     </td>
                     <td>{f.severity}</td>
-                    <td>{f.category}</td>
+                    <td>{displayLabel(f.category)}</td>
                     <td>
                       <span
                         className={`status-badge ${FINDING_BADGE[f.status] ?? 'badge-info'}`}
                         style={{ marginTop: 0 }}
                       >
-                        {f.status}
+                        {displayLabel(f.status)}
                       </span>
                     </td>
                     <td>

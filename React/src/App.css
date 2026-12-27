@@ -19,7 +19,7 @@
   background: linear-gradient(
     180deg,
     var(--card-tint) 0%,
-    #f0f9ff 14%,
+    #f3f3fb 14%,
     var(--card-bg) 36%
   );
   box-shadow:
@@ -48,7 +48,7 @@
   margin-bottom: 12px;
   border-radius: 999px;
   background-color: rgba(14, 165, 233, 0.12);
-  color: #0369a1;
+  color: #181e54;
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.02em;
@@ -125,8 +125,8 @@
 }
 
 .role-icon-operator {
-  background-color: #e0f2fe;
-  color: #0284c7;
+  background-color: #e6e7f6;
+  color: #414887;
 }
 
 .role-icon-user {
@@ -211,8 +211,8 @@
 }
 
 .role-pill-operator {
-  background-color: #e0f2fe;
-  color: #0369a1;
+  background-color: #e6e7f6;
+  color: #181e54;
 }
 
 .role-pill-user {
@@ -304,7 +304,7 @@
   border: none;
   background: transparent;
   padding: 0 2px;
-  color: #0284c7;
+  color: #414887;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -312,7 +312,7 @@
 }
 
 .text-link-button:hover:not(:disabled) {
-  color: #0369a1;
+  color: #181e54;
   text-decoration: underline;
 }
 
@@ -348,9 +348,9 @@
 }
 
 .reset-step-pill.active {
-  border-color: #7dd3fc;
-  background-color: #f0f9ff;
-  color: #0369a1;
+  border-color: #7f85ba;
+  background-color: #f3f3fb;
+  color: #181e54;
   font-weight: 600;
 }
 
@@ -376,7 +376,7 @@
 }
 
 .reset-step-pill.active .reset-step-num {
-  background-color: #0284c7;
+  background-color: #414887;
   color: #ffffff;
 }
 
@@ -587,7 +587,7 @@
 }
 
 .password-rule.rule-passed {
-  color: #0369a1;
+  color: #181e54;
   font-weight: 500;
 }
 
@@ -743,8 +743,8 @@
 }
 
 .badge-info {
-  background-color: #e0f2fe;
-  color: #0369a1;
+  background-color: #e6e7f6;
+  color: #181e54;
 }
 
 .badge-error {
@@ -814,8 +814,8 @@
   gap: 10px;
   padding: 10px 12px;
   border-radius: 10px;
-  border: 1px solid #bae6fd;
-  background-color: #f0f9ff;
+  border: 1px solid #dbddee;
+  background-color: #f3f3fb;
 }
 
 .code-highlight {
@@ -823,7 +823,7 @@
   font-size: 16px;
   font-weight: 700;
   letter-spacing: 0.04em;
-  color: #0c4a6e;
+  color: #181e54;
 }
 
 .copy-mini-button {
@@ -847,14 +847,14 @@
 }
 
 .copy-mini-primary {
-  border-color: #7dd3fc;
-  background-color: #e0f2fe;
-  color: #0369a1;
+  border-color: #7f85ba;
+  background-color: #e6e7f6;
+  color: #181e54;
 }
 
 .copy-mini-primary:hover {
-  background-color: #bae6fd;
-  color: #0c4a6e;
+  background-color: #dbddee;
+  color: #181e54;
 }
 
 .token-box {
@@ -937,3 +937,4 @@
     transition: none;
   }
 }
+
