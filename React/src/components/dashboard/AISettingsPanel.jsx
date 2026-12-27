@@ -303,7 +303,7 @@ export default function AISettingsPanel({ idToken, operatingMode = 'lean', healt
               disabled={savingRules}
             />
             <span className="field-hint">
-              Terisi {answeredCount}/10 kuisioner Â· Deskripsi minimal 20 karakter.
+              Terisi {answeredCount}/10 kuisioner · Deskripsi minimal 20 karakter.
             </span>
           </div>
 

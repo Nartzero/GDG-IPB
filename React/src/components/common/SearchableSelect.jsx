@@ -44,6 +44,7 @@ export default function SearchableSelect({
 
   useEffect(() => {
     if (!open) return undefined
+    window.dispatchEvent(new Event('aruna:layer-open'))
     function handleOutside(e) {
       if (rootRef.current && !rootRef.current.contains(e.target)) {
         setOpen(false)

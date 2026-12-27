@@ -92,7 +92,10 @@ export default function JournalsTab({ idToken, session }) {
     if (periodManualOverride || periods.length === 0) return
     const matchedId = pickMatchingOpenPeriod(periods, header.entry_date)
     if (matchedId && matchedId !== header.period_id) {
-      setHeader((prev) => ({ ...prev, period_id: matchedId }))
+      const timer = window.setTimeout(() => {
+        setHeader((prev) => ({ ...prev, period_id: matchedId }))
+      }, 0)
+      return () => window.clearTimeout(timer)
     }
   }, [periods, header.entry_date, header.period_id, periodManualOverride])
 

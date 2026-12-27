@@ -142,7 +142,10 @@ export default function SubledgerTab({ idToken, session }) {
     if (periodManualOverride || periods.length === 0) return
     const matchedId = pickMatchingOpenPeriod(periods, docForm.issue_date)
     if (matchedId && matchedId !== docForm.period_id) {
-      setDocForm((prev) => ({ ...prev, period_id: matchedId }))
+      const timer = window.setTimeout(() => {
+        setDocForm((prev) => ({ ...prev, period_id: matchedId }))
+      }, 0)
+      return () => window.clearTimeout(timer)
     }
   }, [periods, docForm.issue_date, docForm.period_id, periodManualOverride])
 

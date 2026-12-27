@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createAccount, createPeriod } from '../../services/apiService'
 
 /**
@@ -8,8 +8,42 @@ import { createAccount, createPeriod } from '../../services/apiService'
 export default function QuickMasterModal({ mode, idToken, onClose, onCreated }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const dialogRef = useRef(null)
+  const closeRef = useRef(onClose)
+  useEffect(() => {
+    closeRef.current = onClose
+  }, [onClose])
 
-  const today = new Date().toISOString().slice(0, 10)
+  useEffect(() => {
+    if (!mode) return undefined
+    window.dispatchEvent(new Event('aruna:layer-open'))
+    const previousFocus = document.activeElement
+    const dialog = dialogRef.current
+    const focusable = () => Array.from(dialog?.querySelectorAll(
+      'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]',
+    ) || [])
+    focusable()[0]?.focus()
+    function handleKey(event) {
+      if (event.key === 'Escape') closeRef.current?.()
+      if (event.key !== 'Tab') return
+      const items = focusable()
+      if (!items.length) return
+      if (event.shiftKey && document.activeElement === items[0]) {
+        event.preventDefault()
+        items.at(-1)?.focus()
+      } else if (!event.shiftKey && document.activeElement === items.at(-1)) {
+        event.preventDefault()
+        items[0]?.focus()
+      }
+    }
+    document.addEventListener('keydown', handleKey)
+    return () => {
+      document.removeEventListener('keydown', handleKey)
+      previousFocus?.focus?.()
+    }
+  }, [mode])
+
+  const [today] = useState(() => new Date().toISOString().slice(0, 10))
   const yearEnd = `${today.slice(0, 4)}-12-31`
 
   const [periodForm, setPeriodForm] = useState({
@@ -51,7 +85,7 @@ export default function QuickMasterModal({ mode, idToken, onClose, onCreated }) 
   }
 
   return (
-    <div className="quick-modal-backdrop" role="dialog" aria-modal="true">
+    <div ref={dialogRef} className="quick-modal-backdrop" role="dialog" aria-modal="true" aria-label={mode === 'period' ? 'Buat Periode Fiskal Baru' : 'Tambah Akun COA Baru'}>
       <div className="quick-modal-card">
         <div className="dash-card-head" style={{ marginBottom: 12 }}>
           <h3 className="dash-card-title" style={{ fontSize: 16 }}>

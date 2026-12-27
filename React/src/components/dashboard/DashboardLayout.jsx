@@ -62,6 +62,34 @@ export default function DashboardLayout({
   const [notifications, setNotifications] = useState([])
   const [unreadCount, setUnreadCount] = useState(0)
   const [notifOpen, setNotifOpen] = useState(false)
+  const notifRef = useRef(null)
+  const notifButtonRef = useRef(null)
+
+  useEffect(() => {
+    if (!notifOpen) return undefined
+    function closeOutside(event) {
+      if (!notifRef.current?.contains(event.target)) setNotifOpen(false)
+    }
+    function handleEscape(event) {
+      if (event.key === 'Escape') {
+        setNotifOpen(false)
+        notifButtonRef.current?.focus()
+      }
+    }
+    function closeForLayer() {
+      setNotifOpen(false)
+    }
+    document.addEventListener('pointerdown', closeOutside, true)
+    document.addEventListener('focusin', closeOutside)
+    document.addEventListener('keydown', handleEscape)
+    window.addEventListener('aruna:layer-open', closeForLayer)
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside, true)
+      document.removeEventListener('focusin', closeOutside)
+      document.removeEventListener('keydown', handleEscape)
+      window.removeEventListener('aruna:layer-open', closeForLayer)
+    }
+  }, [notifOpen])
   const [operatingMode, setOperatingMode] = useState(() =>
     getOperatingMode(session),
   )
@@ -267,7 +295,7 @@ export default function DashboardLayout({
             onClick={() => setSidebarOpen(false)}
             aria-label="Tutup menu"
           >
-            âœ•
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
           </button>
         </div>
 
@@ -354,7 +382,10 @@ export default function DashboardLayout({
               ref={menuButtonRef}
               aria-expanded={sidebarOpen}
               aria-controls="dashboard-navigation"
-              onClick={() => setSidebarOpen(true)}
+              onClick={() => {
+                setNotifOpen(false)
+                setSidebarOpen(true)
+              }}
               aria-label="Buka menu navigasi"
             ><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
             <div>
@@ -363,10 +394,13 @@ export default function DashboardLayout({
             </div>
           </div>
           <div className="dash-topbar-right">
-            <div className="notif-wrap">
+            <div className="notif-wrap" ref={notifRef}>
               <button
                 type="button"
                 className="notif-btn"
+                ref={notifButtonRef}
+                aria-expanded={notifOpen}
+                aria-controls="notification-panel"
                 onClick={() => setNotifOpen((p) => !p)}
                 aria-label="Notifikasi"
               >
@@ -376,7 +410,7 @@ export default function DashboardLayout({
                 )}
               </button>
               {notifOpen && (
-                <div className="notif-dropdown" role="region" aria-label="Daftar Notifikasi">
+                <div id="notification-panel" className="notif-dropdown" role="region" aria-label="Daftar Notifikasi">
                   <div className="notif-head">
                     <strong>Notifikasi</strong>
                     {unreadCount > 0 && (
@@ -412,6 +446,7 @@ export default function DashboardLayout({
                 </div>
               )}
             </div>
+            <div className="dash-status-group">
             <span className={`mode-pill mode-pill-${operatingMode}`}>
               {operatingMode.toUpperCase()}
             </span>
@@ -420,6 +455,7 @@ export default function DashboardLayout({
               <span className="conn-dot" aria-hidden="true" />
               {connLabel}
             </span>
+            </div>
           </div>
         </header>
 

@@ -653,6 +653,7 @@ export default function AuthPage({
         </div>
 
         <div className="brand-header brand-header-compact">
+          <span className="brand-mark" aria-hidden="true"><img className="brand-logo" src="/aruna-logo.png" alt="" /> aruna</span>
           <h1 id="auth-title" className="auth-title role-title">
             {isLogin
               ? `Masuk ${roleLabel}`
